@@ -45,7 +45,7 @@ Add the module to the `modules` array in the `config/config.js` file:
 ```js
 {
   module: "MMM-MPKLodz",
-  position: "bottom_right", // Or any region
+  position: "bottom_right",  // Or any region
   config: {
     stopId: "572",           // Your stop ID
     fade: true,              // Enable fading effect
