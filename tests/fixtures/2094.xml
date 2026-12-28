@@ -1,0 +1,17 @@
+<Schedules time="16:13">
+  <Stop name="Piotrkowska Centrum" id="2094" ds="Opóźnienia linii 3 i 8.">
+    <Day type="13" desc="SOBOTY">
+      <R nr="2" dir="KOCHANÓWKA" vt="T" vuw="BR">
+        <S th="" tm="-2167 min" ts="-71643" t="&lt;1min" m="1" s="-130064" id="20261227" />
+        <S th="" tm="-2016 min" ts="-62580" t="&lt;1min" m="1" s="-121001" id="20261227" />
+        <S th="" tm="-1926 min" ts="-57180" t="&lt;1min" m="1" s="-115601" id="20261227" />
+      </R>
+      <R nr="3" dir="RONDO POWSTAŃCÓW 1863R." vt="T" vuw="NBR">
+        <S th="" tm="8 min" ts="58952" t="8 min" m="2" s="531" id="20261228" />
+      </R>
+      <R nr="11" dir="HELENÓWEK" vt="T" vuw="NKBR">
+        <S th="" tm="2 min" ts="58562" t="2 min" m="2" s="141" id="20261228" />
+      </R>
+    </Day>
+  </Stop>
+</Schedules>
