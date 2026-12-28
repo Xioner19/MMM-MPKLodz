@@ -4,34 +4,10 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const BoardStore = require("../lib/board-store");
+const client = require("../test-support/client");
 
 function source(file) {
   return readFileSync(path.join(__dirname, "..", file), "utf8");
-}
-
-function client(identifier, stopId, options = {}) {
-  const timers = new Map();
-  let time = 100000;
-  let module;
-  vm.runInNewContext(source("MMM-MPKLodz.js"), {
-    Module: { register: (name, definition) => { module = definition; } },
-    Date: { now: () => time },
-    setInterval: (fn, delay) => timers.set(fn, delay) && fn,
-    clearInterval: id => timers.delete(id)
-  });
-  const instance = {
-    ...module, identifier, config: { ...module.defaults, stopId, ...options }, renders: 0,
-    sendSocketNotification(name, payload) { this.request = payload; },
-    updateDom() { this.renders++; },
-    translate(key) { return key; },
-    advance(ms) {
-      time += ms;
-      timers.forEach((delay, fn) => { if (delay === 1000) fn(); });
-    },
-    timers
-  };
-  instance.start();
-  return instance;
 }
 
 function helper(fetchBoard) {
@@ -184,8 +160,8 @@ test("separate filters can reuse a single cached board with independent timers",
     await backend.socketNotificationReceived("GET_DEPARTURES", instance.request);
   }
   assert.equal(calls, 1);
-  assert.deepEqual(a.departures.map(row => row.route), ["12"]);
-  assert.deepEqual(b.departures.map(row => row.route), ["52"]);
+  assert.deepEqual(Array.from(a.departures, row => row.route), ["12"]);
+  assert.deepEqual(Array.from(b.departures, row => row.route), ["52"]);
   assert.equal(c.departures.length, 0);
   assert.equal(c.tickerMessage, "Alert");
   assert.equal(a.timers.get(a.timer), 20000);
@@ -313,4 +289,49 @@ test("a filtered board with no matching predictions keeps the scheduled notice",
   a.socketNotificationReceived("DEPARTURES", { ...a.request, ...data, scheduled: true });
   assert.equal(a.tickerMessage, "SCHEDULE_ONLY");
   assert.equal(a.departures[0].time, "15:42");
+});
+
+test("reinsert the scheduled time in order after the last visible prediction expires", () => {
+  const a = client("a", "572", { maxEntries: 1, offlineFallback: "realtime" });
+  const first = {
+    route: "12", departureAt: 130000, scheduledAt: 280000, scheduledClock: "12:03", predictionExpiresAt: 105000
+  };
+  a.socketNotificationReceived("DEPARTURES", {
+    ...a.request, ...board("stop"), scheduled: true,
+    departures: [first, { route: "52", departureAt: 140000, clock: "12:01" }]
+  });
+  assert.equal(a.departures[0].route, "12");
+  assert.equal(a.tickerMessage, "GTFS_PREDICTIONS");
+  a.advance(5000);
+  assert.equal(a.departures[0].route, "52");
+  assert.equal(a.tickerMessage, "SCHEDULE_ONLY");
+  a.advance(36000);
+  assert.equal(a.departures[0].time, "12:03");
+  assert.equal(first.departureAt, 130000);
+});
+
+test("an expired estimate cannot bring back an already departed vehicle or past timetable row", () => {
+  const a = client("a", 572);
+  a.socketNotificationReceived("DEPARTURES", {
+    ...a.request, ...board("stop"), scheduled: true,
+    departures: [
+      { route: "12", departureAt: 101000, scheduledAt: 140000, scheduledClock: "12:03", predictionExpiresAt: 104000 },
+      { route: "14", departureAt: 140000, scheduledAt: 99000, scheduledClock: "12:01", predictionExpiresAt: 104000 }
+    ]
+  });
+  a.advance(2000);
+  assert.equal(a.departures.length, 1);
+  a.advance(2000);
+  assert.equal(a.departures.length, 0);
+});
+
+test("clear a frozen board on resume after a large clock correction", () => {
+  const a = client("a", 572);
+  a.socketNotificationReceived("DEPARTURES", { ...a.request, ...board("stop") });
+  a.suspend();
+  a.advance(-3600000);
+  a.resume();
+  assert.equal(a.board, null);
+  assert.equal(a.departures.length, 0);
+  assert.equal(a.timers.size, 2);
 });

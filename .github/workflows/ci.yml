@@ -36,3 +36,6 @@ jobs:
       - name: Check GTFS import with 1.4 million stop times
         if: matrix.os == 'ubuntu-24.04-arm'
         run: npm run check:gtfs -- --realtime
+      - name: Simulate a week of module refreshes and outages
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: npm run check:lifecycle

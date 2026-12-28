@@ -97,7 +97,7 @@ The module requests the [ITS departure board](https://rozklady.lodz.pl/Home/GetT
 
 Instances using the same stop share in-flight requests and reuse the original response for up to 10 seconds. The helper caches at most 64 unfiltered boards. A timeout, network failure or HTTP 408, 500, 502, 503 or 504 triggers one retry after a second. If ITS asks clients to wait via `Retry-After`, the helper pauses new network requests across all stops. HTTP 429 without a usable delay pauses requests for one minute.
 
-The module updates countdowns locally between requests. A clock time such as `15:42` stays in clock format.
+The module updates countdowns locally between requests. It rejects ITS responses that are at least 90 seconds old or more than five seconds ahead of the server running MagicMirror². Keep the system clock synchronized. A clock time such as `15:42` stays in clock format.
 
 By default, if a refresh fails, the module shows the error and keeps counting down the last successful response until it is 90 seconds old. It removes departed vehicles even during an outage. A working network connection is required to fetch new departures.
 
@@ -118,11 +118,13 @@ Set `offlineFallback: true` in the `config` of each board that should keep worki
 },
 ```
 
-- ITS stays primary. If it fails or its response is over 90 seconds old, the module can show scheduled times for the next 12 hours. A valid empty ITS board or an empty filter result never triggers a switch. A successful refresh restores the live board.
+- ITS stays primary. If ITS fails the freshness check or is unreachable, the module can show scheduled times for the next 12 hours. A valid empty ITS board or an empty filter result never triggers a switch. A successful refresh restores the live board.
 - Scheduled departures use Warsaw clock times and a notice in the existing message area. They contain no live delay, cancellation or vehicle equipment information. The same filters and row limit apply. Destination spelling can differ between the two sources.
 - The module reads service dates, holiday exceptions and night trips from the [City of Łódź GTFS schedule](https://otwarte.miasto.lodz.pl/transport_komunikacja/). For example, `25:10` belongs to the previous service day and normally appears as `01:10`. The last stop of a trip and stops where boarding is prohibited are excluded.
 - The first import requires a connection. One background worker processes the [archive](https://otwarte.miasto.lodz.pl/wp-content/uploads/2025/06/GTFS.zip) for all enabled stops together. The cache contains selected departures and the service calendar. Realtime mode also keeps the stop sequences and timing patterns for the relevant trips. The helper uses `$XDG_CACHE_HOME/mmm-mpklodz/schedule-v1.json` or `~/.cache/mmm-mpklodz/schedule-v1.json`. The file survives a restart. Changing the selected stops requires a new import.
-- The helper checks for updates at startup and on requests when six hours have elapsed. A failed update keeps the previous index and delays the next check for 15 minutes. Cached timetables can miss recent changes. If no applicable schedule is available, the usual error handling applies.
+- The helper checks for updates at startup and on requests when six hours have elapsed. If the cached feed does not cover the new day in Łódź, it checks at the first poll after midnight. An unchanged response (HTTP 304) leaves the file untouched, so restarting may trigger another conditional request. A failed update keeps the previous index and delays the next check for 15 minutes. Cached timetables can miss recent changes. If no applicable schedule is available, the usual error handling applies.
+
+When a new ZIP starts today, a scheduled trip listed under yesterday’s date may still be running. The helper keeps remaining night departures for the same public stop number and name. If the new schedule already has the same line, destination and time, it takes precedence.
 
 ### Optional GTFS Realtime estimates
 
@@ -130,7 +132,7 @@ Use `offlineFallback: "realtime"` instead of `true` to try the city’s [GTFS Re
 
 - A fresh ITS board always wins, even if it is empty. The helper requests `trip_updates.bin` and `vehicle_positions.bin` only when ITS fails or returns stale data. Boards share the downloads for 15 seconds. Both files download in parallel with a six-second timeout.
 - During GTFS fallback, a countdown in minutes is an estimate. A clock time such as `17:12` is scheduled. The existing message area explains the difference. Normal ITS formatting returns automatically on recovery.
-- Estimates use the reported delay at the vehicle’s current stop. The delay may change before the vehicle reaches your stop. Departures from a terminus often have only a scheduled time.
+- Estimates use the reported delay at the vehicle’s current stop. The delay may change before the vehicle reaches your stop. If an estimate expires while both the estimated and scheduled departure are still ahead, the board restores the scheduled time and reorders the rows. Departures from a terminus often have only a scheduled time.
 - The module checks the trip, route, vehicle, stop ID, sequence and service day. It rejects conflicting reports, data at least 90 seconds old, offsets over two hours and current-stop predictions more than 15 minutes from the vehicle report. Explicitly dated cancellations and skipped stops are omitted when they match the schedule.
 - If a feed fails, the module falls back to the local timetable. It retries the feeds after at least 30 seconds and respects longer `Retry-After` delays. Vehicle reports stay in memory. The helper does not save coordinates or vehicle histories.
 
@@ -146,6 +148,12 @@ npm run check
 ```
 
 The check runs ESLint and the Node.js test suite. Tests use local XML and GTFS fixtures and require no live transport service. To report a problem, include the public stop number, the date and time in Łódź, your Node.js and MagicMirror² versions and the expected departure in a [GitHub issue](https://github.com/Xioner19/MMM-MPKLodz/issues).
+
+### Simulating a week of operation
+
+Run `npm run check:lifecycle` to simulate two boards sharing a stop, refreshing every 20 seconds, losing ITS access periodically and resuming after suspension. Use `npm run check:lifecycle -- /path/to/GTFS.zip` to substitute a local Łódź timetable for the generated one. The simulation makes no network requests.
+
+The check tracks outstanding requests, timers, row limits and daily JavaScript heap use after garbage collection. It advances a simulated clock and skips DOM rendering. Use the results to check for growing memory use in module logic. Browser and MagicMirror² process memory require separate measurements.
 
 ### Checking live feeds
 

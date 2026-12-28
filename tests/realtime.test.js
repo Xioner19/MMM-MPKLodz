@@ -79,6 +79,8 @@ test("propagate a confirmed delay before filtering and sorting, retain planned c
   const early = scheduledBoard(timetable, "572", now, reports());
   assert.deepEqual(early.departures.map(row => row.clock), [null, "05:30"]);
   assert.equal(early.departures[0].departureAt, now + 30000);
+  assert.equal(early.departures[0].scheduledAt, now + 60000);
+  assert.equal(early.departures[0].scheduledClock, "05:31");
   const late = reports((u, v, p) => p.arrival.delay = 120);
   const delayed = scheduledBoard(timetable, "572", now + 70000, late);
   assert.equal(delayed.departures[0].departureAt, now + 180000);

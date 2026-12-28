@@ -100,6 +100,7 @@ Module.register("MMM-MPKLodz", {
       // Each instance filters its own copy before maxEntries and local expiry.
       const departures = payload.departures.filter(this.matchesDeparture);
       this.board = { ...payload, departures };
+      this.nextExpiry = this.predictionExpiry(departures);
       this.stopName = payload.stopName;
       if (!payload.scheduled) this.tickerMessage = payload.tickerMessage;
     } else if (notification === "DEPARTURES_ERROR") {
@@ -115,24 +116,45 @@ Module.register("MMM-MPKLodz", {
     this.refreshTimes(previousStop !== this.stopName || previousMessage !== this.tickerMessage);
   },
 
+  predictionExpiry(departures) {
+    return departures.reduce((next, dep) => Math.min(next, dep.predictionExpiresAt ?? Infinity), Infinity);
+  },
+
+  expirePredictions(now) {
+    // When the report expires before the trip is due, restore the timetable
+    // and its order. Never bring a vehicle back after its predicted departure.
+    const rows = [];
+    for (const dep of this.board.departures) {
+      if (dep.departureAt < now) continue;
+      if (!dep.predictionExpiresAt || now < dep.predictionExpiresAt) {
+        rows.push(dep);
+      } else if (dep.scheduledAt >= now && dep.scheduledClock) {
+        rows.push({ ...dep, departureAt: dep.scheduledAt, clock: dep.scheduledClock, predictionExpiresAt: null });
+      }
+    }
+    this.board.departures = rows.sort((a, b) => a.departureAt - b.departureAt);
+    this.nextExpiry = this.predictionExpiry(rows);
+  },
+
   refreshTimes(refreshWrapper = false) {
     const now = Date.now();
     // A transient failure must never leave a frozen countdown on screen.
-    if (this.board && now - this.board.observedAt > 90000) {
+    if (this.board && Math.abs(now - this.board.observedAt) >= 90000) {
       if (this.tickerMessage === this.board.tickerMessage) this.tickerMessage = "";
       this.board = null;
       this.stopName = "";
       refreshWrapper = true;
     }
 
-    const next = (this.board?.departures ?? [])
-      .filter(dep => dep.departureAt >= now && (!dep.predictionExpiresAt || now < dep.predictionExpiresAt))
-      .slice(0, this.config.maxEntries)
-      .map(dep => {
-        const minutes = Math.floor((dep.departureAt - now) / 60000);
-        const time = dep.clock ?? (minutes === 0 ? "<1min" : `${minutes} min`);
-        return { ...dep, minutes, time };
-      });
+    if (this.board && now >= this.nextExpiry) this.expirePredictions(now);
+    const next = [];
+    for (const dep of this.board?.departures ?? []) {
+      if (next.length >= this.config.maxEntries) break;
+      if (dep.departureAt < now) continue;
+      const minutes = Math.floor((dep.departureAt - now) / 60000);
+      const time = dep.clock ?? (minutes === 0 ? "<1min" : `${minutes} min`);
+      next.push({ ...dep, minutes, time });
+    }
 
     if (this.board?.scheduled) {
       // Only explain estimates while they are actually visible on this board.

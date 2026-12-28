@@ -94,3 +94,21 @@ for (const [status, retryAfter, seconds] of [
     assert.equal(fetch.mock.callCount(), 2);
   });
 }
+
+test("do not serve or cache stale, missing or implausibly future ITS timestamps", async () => {
+  for (const observedAt of [undefined, NaN, epoch - 90000, epoch + 5001]) {
+    const store = new BoardStore({ now: () => epoch, load: async () => ({ observedAt }) });
+    await assert.rejects(store.get(572), /Stale ITS response/);
+    assert.equal(store.cache.size, 0);
+    assert.equal(store.pending.size, 0);
+  }
+});
+
+test("discard a cached response after the system clock moves backwards", async () => {
+  let now = epoch;
+  let loads = 0;
+  const store = new BoardStore({ now: () => now, load: async () => ({ observedAt: now, loads: ++loads }) });
+  await store.get(572);
+  now -= 3600000;
+  assert.equal((await store.get(572)).loads, 2);
+});

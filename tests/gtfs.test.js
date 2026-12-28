@@ -116,6 +116,7 @@ test("share a background import, restart offline and revalidate the cached ZIP c
   assert.equal(requests.length, 1);
   assert.equal((await restarted.get("0572")).departures[0].clock, "05:31");
   assert.equal(await restarted.get("423"), null);
+  const original = await readFile(first.file);
   now += 6 * 3600000;
   await restarted.refresh();
   assert.equal(requests.length, 2);
@@ -124,7 +125,8 @@ test("share a background import, restart offline and revalidate the cached ZIP c
   assert.equal((await restarted.get("572"))?.departures.length ?? 0, 0);
   now += 12 * 3600000;
   assert.equal((await restarted.get("572")).departures[0].clock, "01:10");
-  assert.equal(JSON.parse(await readFile(first.file)).checked, monday + 6 * 3600000);
+  assert.equal(restarted.nextCheck, monday + 12 * 3600000);
+  assert.deepEqual(await readFile(first.file), original);
 });
 
 test("damaged or out-of-date updates leave the working cache intact and back off", async t => {
@@ -258,4 +260,97 @@ test("enable realtime for explicitly selected public stop numbers only", () => {
   })));
   assert.deepEqual(cache.codes, ["572", "573"]);
   assert.deepEqual(cache.realtimeCodes, ["572"]);
+});
+
+test("an uncovered Warsaw midnight triggers one update and preserves yesterday's 25:10 across restart", async t => {
+  const dir = await tempDir(t);
+  let now = Date.parse("2026-12-28T22:50:00+01:00");
+  const requests = [];
+  const opts = {
+    dir, now: () => now,
+    request: async (url, { headers }) => {
+      requests.push(headers);
+      const data = requests.length === 1 ? {} : {
+        feed_info: "feed_start_date,feed_end_date,feed_version\n20261229,20271231,v2",
+        calendar_dates: "service_id,date,exception_type\nA,20261229,1",
+        stop_times: fixture.stop_times.replace("05:31", "06:10")
+      };
+      return new Response(await archive(data), { headers: { etag: '"version"' } });
+    }
+  };
+  const cache = new ScheduleCache(["572"], opts);
+  await cache.start();
+  await cache.pending;
+  assert.equal(requests.length, 1);
+  now = Date.parse("2026-12-29T00:01:00+01:00");
+  await Promise.all([cache.refresh(), cache.refresh()]);
+  assert.deepEqual(requests, [{}, {}]);
+  assert.equal(cache.cache.index.version, "v2");
+  const restarted = new ScheduleCache(["572"], opts);
+  await restarted.start();
+  assert.deepEqual((await restarted.get("572")).departures.map(d => d.clock), ["01:10", "06:10"]);
+  assert.equal(requests.length, 2);
+  now = Date.parse("2026-12-29T01:10:01+01:00");
+  assert.deepEqual((await restarted.get("572")).departures.map(d => d.clock), ["06:10"]);
+});
+
+test("an unsuccessful midnight refresh observes backoff and leaves the previous night service available", async t => {
+  let now = Date.parse("2026-12-28T23:40:00+01:00");
+  let calls = 0;
+  const cache = new ScheduleCache(["572"], {
+    dir: await tempDir(t), now: () => now, warn() {},
+    request: async () => ++calls === 1 ? new Response(await archive()) : new Response(null, { status: 503 })
+  });
+  await cache.start();
+  await cache.pending;
+  now += 21 * 60000;
+  await cache.refresh();
+  assert.equal(calls, 2);
+  assert.equal((await cache.get(572)).departures[0].clock, "01:10");
+  now += 899999;
+  await cache.refresh();
+  assert.equal(calls, 2);
+  now++;
+  await cache.refresh();
+  assert.equal(calls, 3);
+});
+
+test("a 304 crossing midnight cannot postpone the first check for the new service day", async t => {
+  let now = Date.parse("2026-12-28T17:59:59+01:00");
+  const requests = [];
+  const cache = new ScheduleCache(["572"], {
+    dir: await tempDir(t), now: () => now, warn() {},
+    request: async (url, { headers }) => {
+      requests.push(headers);
+      if (requests.length === 1) return new Response(await archive(), { headers: { etag: '"v1"' } });
+      if (requests.length === 2) {
+        now += 2000;
+        return new Response(null, { status: 304 });
+      }
+      return new Response(null, { status: 503 });
+    }
+  });
+  await cache.start();
+  await cache.pending;
+  now += 6 * 3600000;
+  await cache.refresh();
+  await cache.refresh();
+  assert.deepEqual(requests, [{}, { "If-None-Match": '"v1"' }, {}]);
+  assert.equal((await cache.get(572)).departures[0].clock, "01:10");
+});
+
+test("serve the newly installed timetable when realtime results arrive after a feed change", async t => {
+  const cache = new ScheduleCache(["572"], {
+    dir: await tempDir(t), realtimeCodes: ["572"], now: () => monday,
+    request: async () => new Response(await archive())
+  });
+  await cache.start();
+  await cache.pending;
+  let finish;
+  cache.realtime.get = () => new Promise(resolve => { finish = resolve; });
+  const result = cache.get(572, "realtime");
+  cache.request = async () => new Response(await archive({ stop_times: fixture.stop_times.replace("05:31", "06:10") }));
+  await cache.update();
+  finish(new Map([["a", { startDate: "20261228", canceled: true, expiresAt: monday + 60000, routeId: "T" }]]));
+  assert.equal((await result).departures[0].clock, "06:10");
 });
