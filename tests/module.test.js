@@ -23,6 +23,7 @@ function client(identifier, stopId, options = {}) {
     ...module, identifier, config: { ...module.defaults, stopId, ...options }, renders: 0,
     sendSocketNotification(name, payload) { this.request = payload; },
     updateDom() { this.renders++; },
+    translate(key) { return key; },
     advance(ms) {
       time += ms;
       timers.forEach((delay, fn) => { if (delay === 1000) fn(); });
@@ -36,8 +37,10 @@ function client(identifier, stopId, options = {}) {
 function helper(fetchBoard) {
   const context = {
     module: {},
+    Date: { now: () => 100000 },
     require: name => {
       if (name === "node_helper") return { create: obj => obj };
+      if (name === "./lib/schedule-cache") return require("../lib/schedule-cache");
       assert.equal(name, "./lib/board-store");
       return class extends BoardStore {
         constructor() { super({ load: fetchBoard, now: () => 100000 }); }
@@ -222,4 +225,56 @@ test("refresh changed rows without restarting a long message on a short interval
   instance.fetchDepartures();
   reply({ ...changed, tickerMessage: "New alert" });
   assert.equal(instance.renders, 2);
+});
+
+test("fallback is per instance, filters scheduled rows and returns to live automatically", async () => {
+  let offline = true;
+  const backend = helper(async () => {
+    if (offline) throw new Error("offline");
+    return board("live");
+  });
+  const a = client("a", "0572", { offlineFallback: true, lines: ["52"], maxEntries: 1 });
+  const b = client("b", 572);
+  backend.schedules = { refresh() {}, get: () => ({ ...board("schedule"), scheduled: true }) };
+  backend.sendSocketNotification = (name, data) => {
+    for (const instance of [a, b]) instance.socketNotificationReceived(name, data);
+  };
+  const send = m => backend.socketNotificationReceived("GET_DEPARTURES", m.request);
+  await Promise.all([send(a), send(b)]);
+  assert.equal(b.tickerMessage, "Error: offline");
+  assert.equal(a.stopName, "schedule");
+  assert.equal(a.tickerMessage, "SCHEDULE_ONLY");
+  assert.equal(a.departures[0].time, "15:42");
+  offline = false;
+  a.fetchDepartures();
+  await send(a);
+  assert.equal(a.tickerMessage, "Alert");
+  assert.equal(a.stopName, "live");
+});
+
+test("never fill empty live boards with guesses, but reject a stale ITS response", async () => {
+  let reads = 0;
+  const backend = helper(async id => ({ ...board(id), departures: [], observedAt: id === "572" ? 100000 : 1000 }));
+  backend.schedules = { refresh() {}, get() { reads++; return { scheduled: true }; } };
+  const request = { stopId: "572", offlineFallback: true };
+  const result = await backend.departures(request);
+  assert.deepEqual(result.departures, []);
+  assert.equal(reads, 0);
+  assert.equal((await backend.departures({ ...request, stopId: "1370" })).scheduled, true);
+  assert.equal(reads, 1);
+});
+
+test("a timetable cannot remain visible without its scheduled label", () => {
+  const a = client("a", 572, { offlineFallback: true });
+  const show = () => a.socketNotificationReceived("DEPARTURES", { ...a.request, ...board("stop"), scheduled: true });
+  show();
+  a.fetchDepartures();
+  a.socketNotificationReceived("DEPARTURES_ERROR", { ...a.request, message: "offline" });
+  assert.equal(a.departures.length, 0);
+  assert.equal(a.tickerMessage, "Error: offline");
+  a.fetchDepartures();
+  show();
+  a.advance(91000);
+  assert.equal(a.tickerMessage, "");
+  assert.equal(a.departures.length, 0);
 });

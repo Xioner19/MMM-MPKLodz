@@ -2,5 +2,6 @@
   "LINE": "Linia",
   "DESTINATION": "Kierunek",
   "DEPARTURE": "Odjazd",
-  "AMENITIES": "Udogodnienia"
+  "AMENITIES": "Udogodnienia",
+  "SCHEDULE_ONLY": "Rozkład planowy • brak danych na żywo"
 }

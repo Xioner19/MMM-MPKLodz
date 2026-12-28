@@ -14,7 +14,9 @@
   },
   "homepage": "https://github.com/Xioner19/MMM-MPKLodz#readme",
   "dependencies": {
-    "xml2js": "^0.6.2"
+    "csv-parser": "^3.2.1",
+    "xml2js": "^0.6.2",
+    "yauzl": "^3.4.0"
   },
   "keywords": [
     "MagicMirror",
@@ -29,11 +31,13 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
-    "globals": "^17.15.1"
+    "globals": "^17.15.1",
+    "yazl": "^3.3.1"
   },
   "scripts": {
     "lint": "eslint . --max-warnings=0",
     "test": "node --test",
-    "check": "npm run lint && npm test"
+    "check": "npm run lint && npm test",
+    "check:gtfs": "node --max-old-space-size=64 scripts/check-gtfs.js"
   }
 }

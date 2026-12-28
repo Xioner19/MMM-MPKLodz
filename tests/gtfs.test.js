@@ -1,0 +1,214 @@
+const assert = require("node:assert/strict");
+const { mkdtemp, readFile, readdir, rm, writeFile } = require("node:fs/promises");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { buffer } = require("node:stream/consumers");
+const test = require("node:test");
+const { ZipFile } = require("yazl");
+const { importSchedule } = require("../lib/gtfs-import");
+const ScheduleCache = require("../lib/schedule-cache");
+
+const monday = Date.parse("2026-12-28T04:00:00Z");
+const fixture = {
+  stop_times: `trip_id,departure_time,stop_id,stop_sequence,pickup_type,stop_headsign
+a,05:51:00,572,12,0,
+a,05:31:00,543,2,0,
+b,06:15:00,543,3,1,
+b,06:19:00,572,4,0,
+c,25:10:00,543,5,0,"Zajezdnia, Łódź"
+c,25:18:00,572,6,0,
+d,05:42:00,543,20,0,
+d,05:31:00,572,9,0,`,
+  agency: "agency_timezone\nEurope/Warsaw",
+  feed_info: "feed_start_date,feed_end_date,feed_version\n20261227,20271231,v1",
+  stops: 'stop_id,stop_code,stop_name\n572,0423,"Kurczaki"\n543,0572,"Piotrkowska Centrum"',
+  calendar_dates: "service_id,date,exception_type\nA,20261228,1",
+  trips: `trip_id,route_id,service_id,trip_headsign
+a,T,A,"Łódź ""Centrum"""
+b,T,A,No pickup
+c,B,A,Alternate destination
+d,B,A,Kierunek`,
+  routes: "route_id,route_short_name,route_type\nT,10B,0\nB,N3A,3"
+};
+
+function archive(overrides = {}) {
+  const zip = new ZipFile();
+  for (const [table, contents] of Object.entries({ ...fixture, ...overrides })) {
+    if (contents !== null) {
+      zip.addBuffer(Buffer.from("\uFEFF" + contents.replaceAll("\n", "\r\n") + "\r\n"), table + ".txt");
+    }
+  }
+  zip.end();
+  return buffer(zip.outputStream);
+}
+
+async function tempDir(t) {
+  const dir = await mkdtemp(join(tmpdir(), "mmm-mpklodz-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("import exact public codes, CSV quotes, stop headsigns and non-terminal pickups", async t => {
+  const path = join(await tempDir(t), "test.zip");
+  await writeFile(path, await archive());
+  const index = await importSchedule(path, ["572"]);
+  assert.deepEqual(Object.keys(index.stops), ["572"]);
+  const stop = index.stops["572"];
+  assert.equal(stop.name, "Piotrkowska Centrum");
+  assert.equal(stop.id, "543");
+  assert.equal(index.stopTimeCount, 8);
+  assert.deepEqual(stop.rows, [
+    {
+      tripId: "a", sequence: 2, seconds: 19860, service: "A", route: "10B", type: "tram",
+      direction: 'Łódź "Centrum"'
+    },
+    {
+      tripId: "c", sequence: 5, seconds: 90600, service: "A", route: "N3A", type: "bus",
+      direction: "Zajezdnia, Łódź"
+    }
+  ]);
+});
+
+test("reject malformed archives, incomplete joins and ambiguous stop numbers", async t => {
+  const path = join(await tempDir(t), "test.zip");
+  for (const [changes, error] of [
+    [{ stop_times: null }, /Missing/],
+    [{ stops: fixture.stops + "\n570,572,Other" }, /ambiguous/],
+    [{ trips: fixture.trips.replace("c,B,A", "c,B,X") }, /Incomplete/],
+    [{ stop_times: fixture.stop_times.replace("25:10", "25:61") }, /departure time/],
+    [{ agency: "agency_timezone\nAmerica/Chicago" }, /time zone/]
+  ]) {
+    await writeFile(path, await archive(changes));
+    await assert.rejects(importSchedule(path, ["572"]), error);
+  }
+});
+
+test("only explicit server configuration can enable or expand GTFS imports", () => {
+  const entry = config => ({ module: "MMM-MPKLodz", config });
+  const ignored = [entry({}), entry({ offlineFallback: "true" }),
+    { ...entry({ offlineFallback: true }), disabled: true },
+    { module: "other", config: { offlineFallback: true } },
+    entry({ offlineFallback: true, stopId: "../../cache" })];
+  assert.equal(ScheduleCache.forModules(ignored), null);
+  const selected = ScheduleCache.forModules([...ignored, entry({ offlineFallback: true }),
+    entry({ offlineFallback: true, stopId: "0572" }), entry({ offlineFallback: true, stopId: 1370 })]);
+  assert.deepEqual(selected.codes, ["1370", "572"]);
+});
+
+test("share a background import, restart offline and revalidate the cached ZIP conditionally", async t => {
+  const dir = await tempDir(t);
+  const requests = [];
+  let now = monday;
+  const options = {
+    dir, now: () => now,
+    request: async (url, { headers }) => {
+      requests.push({ url, headers });
+      if (requests.length > 1) return new Response(null, { status: 304 });
+      return new Response(await archive(), { headers: { etag: '"v1"', "last-modified": "Sun, 27 Dec 2026 10:00:00 GMT" } });
+    }
+  };
+  const first = new ScheduleCache(["572"], options);
+  await first.start();
+  assert.equal(first.refresh(), first.pending);
+  await Promise.all([first.refresh(), first.refresh()]);
+  const restarted = new ScheduleCache(["572"], options);
+  await restarted.start();
+  assert.equal(requests.length, 1);
+  assert.equal((await restarted.get("0572")).departures[0].clock, "05:31");
+  assert.equal(await restarted.get("423"), null);
+  now += 6 * 3600000;
+  await restarted.refresh();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].headers["If-None-Match"], '"v1"');
+  assert.equal(requests[1].headers["If-Modified-Since"], "Sun, 27 Dec 2026 10:00:00 GMT");
+  assert.equal((await restarted.get("572"))?.departures.length ?? 0, 0);
+  now += 12 * 3600000;
+  assert.equal((await restarted.get("572")).departures[0].clock, "01:10");
+  assert.equal(JSON.parse(await readFile(first.file)).checked, monday + 6 * 3600000);
+});
+
+test("damaged or out-of-date updates leave the working cache intact and back off", async t => {
+  const dir = await tempDir(t);
+  const warnings = [];
+  let now = monday;
+  const cache = new ScheduleCache(["572"], {
+    dir, now: () => now, request: async () => new Response(await archive()),
+    warn: (...args) => warnings.push(args)
+  });
+  await cache.start();
+  await cache.pending;
+  const before = await readFile(cache.file);
+  for (const failure of [
+    async () => new Response("bad zip"),
+    async () => new Response(await archive({ calendar_dates: "service_id,date,exception_type\nA,20261227,1" })),
+    async () => { throw new Error("offline"); }
+  ]) {
+    cache.request = failure;
+    now = cache.nextCheck;
+    await cache.refresh();
+    assert.equal(cache.nextCheck, now + 900000);
+    assert.equal(cache.refresh(), null);
+    assert.deepEqual(await readFile(cache.file), before);
+  }
+  assert.equal(warnings.length, 3);
+  assert.deepEqual(await readdir(dir), ["schedule-v1.json"]);
+  now = monday + 18 * 3600000;
+  assert.equal((await cache.get("572")).departures[0].clock, "01:10");
+});
+
+test("a new selection triggers an unconditional import and cannot expose other cached stops", async t => {
+  const dir = await tempDir(t);
+  const options = {
+    dir, now: () => monday,
+    request: async () => new Response(await archive(), { headers: { etag: '"v1"' } })
+  };
+  const first = new ScheduleCache(["572"], options);
+  await first.start();
+  await first.pending;
+  let headers;
+  const changed = new ScheduleCache(["423"], {
+    ...options, request: (url, opts) => { headers = opts.headers; return options.request(); }
+  });
+  await changed.start();
+  assert.equal(await changed.get("572"), null);
+  await changed.pending;
+  assert.deepEqual(headers, {});
+  assert.equal((await changed.get("423")).stopName, "Kurczaki");
+});
+
+test("repair a corrupt local cache and allow a weekly service without exceptions", async t => {
+  const dir = await tempDir(t);
+  const warnings = [];
+  const cache = new ScheduleCache(["572"], {
+    dir, now: () => monday, warn: (...args) => warnings.push(args),
+    request: async () => new Response(await archive({
+      calendar_dates: null,
+      calendar: "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n" +
+        "A,1,1,1,1,1,0,0,20261227,20271231"
+    }))
+  });
+  await writeFile(cache.file, "not json");
+  await cache.start();
+  assert.equal((await cache.get(572)).departures[0].clock, "05:31");
+  assert.equal(warnings.length, 1);
+  assert.equal(JSON.parse(await readFile(cache.file)).index.version, "v1");
+});
+
+test("serve a valid restart cache while revalidation is still pending", async t => {
+  const dir = await tempDir(t);
+  const first = new ScheduleCache(["572"], {
+    dir, now: () => monday, request: async () => new Response(await archive())
+  });
+  await first.start();
+  await first.pending;
+  let finish;
+  const restarted = new ScheduleCache(["572"], {
+    dir, now: () => monday + 18 * 3600000, warn() {},
+    request: () => new Promise(resolve => { finish = resolve; })
+  });
+  await restarted.start();
+  assert.equal((await restarted.get("572")).departures[0].clock, "01:10");
+  finish(new Response(null, { status: 503 }));
+  await restarted.pending;
+  assert.equal((await restarted.get("572")).departures[0].clock, "01:10");
+});

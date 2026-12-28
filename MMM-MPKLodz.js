@@ -1,6 +1,7 @@
 Module.register("MMM-MPKLodz", {
   defaults: {
     stopId: "572",
+    offlineFallback: false,
     lines: [],
     directions: [],
     updateInterval: 60000,
@@ -84,7 +85,8 @@ Module.register("MMM-MPKLodz", {
     this.sendSocketNotification("GET_DEPARTURES", {
       instanceId: this.identifier,
       requestId: this.requestId,
-      stopId: this.config.stopId
+      stopId: this.config.stopId,
+      offlineFallback: this.config.offlineFallback === true
     });
   },
 
@@ -96,10 +98,15 @@ Module.register("MMM-MPKLodz", {
     const previousMessage = this.tickerMessage;
     if (notification === "DEPARTURES") {
       // Each instance filters its own copy before maxEntries and local expiry.
-      this.board = { ...payload, departures: payload.departures.filter(this.matchesDeparture) };
+      const tickerMessage = payload.scheduled ? this.translate("SCHEDULE_ONLY") : payload.tickerMessage;
+      this.board = { ...payload, tickerMessage, departures: payload.departures.filter(this.matchesDeparture) };
       this.stopName = payload.stopName;
-      this.tickerMessage = payload.tickerMessage;
+      this.tickerMessage = tickerMessage;
     } else if (notification === "DEPARTURES_ERROR") {
+      if (this.board?.scheduled) {
+        this.board = null;
+        this.stopName = "";
+      }
       this.tickerMessage = `Error: ${payload.message}`;
     } else {
       return;
