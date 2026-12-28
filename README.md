@@ -4,7 +4,11 @@ A [MagicMirror²](https://github.com/MagicMirrorOrg/MagicMirror) module for bus 
 
 This is an unofficial module. The City of Łódź provides the data. The module has no affiliation with MPK Łódź, ZDiT or ITS.
 
-![Example departure board](example.png)
+| A · Classic (default) | B · Grouped |
+| --- | --- |
+| ![Chronological departures at Piotrkowska Centrum](example.png) | ![The same departures grouped by line and destination](example-grouped.png) |
+
+Both screenshots show the same ten departures from ITS Łódź on 28 December 2026.
 
 ## Installation
 
@@ -39,7 +43,8 @@ Add this entry to the `modules` array in `config/config.js`.
   position: "bottom_right",
   config: {
     stopId: "572",
-    fade: true,
+    layout: "classic",
+    fade: false,
     fadePoint: 0.25,
     maxEntries: 10,
     redThreshold: 2,
@@ -47,6 +52,15 @@ Add this entry to the `modules` array in `config/config.js`.
   }
 },
 ```
+
+### Choosing a layout
+
+Each module instance has its own `layout` setting. Existing configurations use **A**. To switch to **B**, set `layout: "grouped"` in the module's `config` object and restart MagicMirror².
+
+- **A · `"classic"`** shows one departure per row in chronological order. The vehicle column disappears when there are no amenities. In narrow columns, icons move below the destination.
+- **B · `"grouped"`** combines departures with the same line, destination and vehicle type. The earliest remaining departure determines each group's position. Each time keeps its own vehicle icons and red highlight.
+
+Both layouts filter departures first, then take the next `maxEntries` departures. Grouping happens last. For example, two line 8 trams to Cm. Zarzew and one line 19 tram use three departures and form two groups. A bus and a tram with the same line and destination remain separate.
 
 ### Choosing a stop
 
@@ -73,7 +87,7 @@ To show only line 10B towards Olechów on the Retkinia platform, replace the exa
 
 - Leave a list empty or omit it to accept all values. Use `lines: ["10A", "10B", 12]` to match any of those three lines. A filter for `"10"` matches neither `"10A"` nor `"10B"`.
 - Directions match the full ITS destination. Capitalization, extra spaces and Polish accents are ignored, so `"olechow"` matches `"OLECHÓW"`. Keep abbreviations and punctuation as shown on the board.
-- When both filters are set, a departure must match both lists. Each instance applies its own filters before the row limit. Stop-wide service messages remain visible.
+- When both filters are set, a departure must match both lists. Each instance applies its own filters before the departure limit. Stop-wide service messages remain visible.
 - In live mode, filters select from the upcoming departures supplied by ITS. If no rows match, the table is empty until a matching departure appears. To check a destination label, temporarily remove the direction filter.
 
 ### Options
@@ -85,10 +99,11 @@ To show only line 10B towards Olechów on the Retkinia platform, replace the exa
 | `lines` | `[]` | List of complete line identifiers as strings or integers. |
 | `directions` | `[]` | List of destination names as strings. |
 | `updateInterval` | `60000` | Refresh interval in milliseconds, an integer from 20000 to 60000. |
-| `fade` | `true` | Gradually dim later rows. |
+| `layout` | `"classic"` | Choose `"classic"` for individual departures or `"grouped"` for groups by line, destination and vehicle type. |
+| `fade` | `false` | Set to `true` to dim later rows or groups. |
 | `fadePoint` | `0.25` | Fraction of the list before fading starts, from 0 to 1. |
 | `maxEntries` | `10` | Maximum number of upcoming departures to show. |
-| `redThreshold` | `2` | Highlight rows whose remaining whole minutes are at or below this value. |
+| `redThreshold` | `2` | Highlight each departure in red when the remaining whole minutes are at or below this value. Set to `-1` to disable. |
 | `showAmenities` | `true` | Show vehicle features reported by ITS, such as low floors, air conditioning and bicycle transport. |
 
 ## Data and refresh behavior

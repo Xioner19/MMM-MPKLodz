@@ -1,88 +1,232 @@
-.MMM-MPKLodz table {
-  width: 100%;
-  border-collapse: separate;
-}
-
-.MMM-MPKLodz th,
-.MMM-MPKLodz td {
-  padding: 5px;
-  text-align: center;
-}
-
-.MMM-MPKLodz th {
-  color: white;
-  font-size: 13px;
-  border-bottom: 1px solid grey;
-}
-
-.MMM-MPKLodz td {
-  font-size: 14px;
-  color: white;
-}
-
-.MMM-MPKLodz td.time {
-  font-weight: bold;
-  border-left: 1px solid grey;
-}
-
-.MMM-MPKLodz td.route {
-  border-right: 1px solid grey;
-}
-
-.MMM-MPKLodz td.vehicle-notes {
-  border-left: 1px solid grey;
-}
-
-.stop-name {
-  font-size: 13px;
-  text-transform: uppercase;
-  text-align: right;
-  margin-right: 10px;
-  margin-top: 50px;
-  margin-bottom: 10px;
-  color: grey;
-}
-
-.message {
-  margin-top: 10px;
-  font-size: 12px;
-  color: white;
-  overflow: hidden;
-  white-space: nowrap;
-  width: 400px;
-  position: relative;
-  display: flex;
-}
-
-.message span {
+.mpk-board {
+  container: mpk / inline-size;
   display: inline-block;
-  padding-left: 100%;
-  animation: scroll-left 50s linear infinite;
+  vertical-align: top;
+  box-sizing: border-box;
+  width: min(390px, calc(100vw - var(--gap-body-left, 0px) - var(--gap-body-right, 0px)));
+  max-width: 100%;
+  color: #fff;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-@keyframes scroll-left {
-  0% { transform: translateX(0%); }
-  100% { transform: translateX(-100%); }
+.mpk-board .stop-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 0.8em;
+  margin-bottom: 1.1em;
+  border-bottom: 1px solid #555;
+  font-size: 1.1em;
+  font-weight: 500;
 }
 
-.MMM-MPKLodz .fas {
-  color: white;
-  font-size: 16px;
+.mpk-board .stop-code {
+  color: #aaa;
+  font-size: 0.75em;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
-.wrapper {
+.mpk-board table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: inherit;
+  color: inherit;
+}
+
+.mpk-board th,
+.mpk-board td {
+  padding: 0;
+  text-align: left;
+}
+
+.mpk-board .route,
+.mpk-board .time,
+.mpk-board .vehicle-notes {
+  white-space: nowrap;
+}
+
+.mpk-board .time {
+  font-size: 1.1em;
+  font-weight: 600;
+}
+
+.mpk-board .unit {
+  font-size: 0.82em;
+  font-weight: 500;
+}
+
+.mpk-board .due {
+  color: #ff5349;
+}
+
+.mpk-board .vehicle-notes .fas {
+  color: #bbb;
+  font-size: 12px;
+}
+
+.mpk-board .vehicle-notes .fas + .fas {
+  margin-left: 0.25em;
+}
+
+.mpk-board .mpk-classic th {
+  color: #aaa;
+  font-size: 0.74em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding-bottom: 0.65em;
+}
+
+.mpk-board .mpk-classic td {
+  border-top: 1px solid #282828;
+  padding-block: 0.44em;
+}
+
+.mpk-board .mpk-classic .route {
+  padding-right: 10px;
+}
+
+.mpk-board .mpk-classic td.route {
+  font-size: 1.07em;
+  font-weight: 600;
+}
+
+.mpk-board .mpk-classic .route i {
+  width: 1.1em;
+  margin-right: 0.32em;
   text-align: center;
 }
 
-.red_font {
-  color: red;
-  font-weight: bold;
+.mpk-board .mpk-classic .direction {
+  width: 100%;
 }
 
-.blink {
-  animation: blink-animation 1s steps(2, start) infinite;
+.mpk-board .mpk-classic td.direction {
+  font-size: 0.88em;
 }
 
-@keyframes blink-animation {
-  to { visibility: hidden; }
+.mpk-board .mpk-classic .time,
+.mpk-board .mpk-classic .vehicle-notes {
+  text-align: right;
+  padding-left: 10px;
+}
+
+.mpk-board .mpk-classic:not(:has(.vehicle-notes i)) .vehicle-notes {
+  display: none;
+}
+
+.mpk-board .mpk-grouped tr + tr > * {
+  padding-top: 0.8em;
+  border-top: 1px solid #282828;
+}
+
+.mpk-board .mpk-grouped tr:not(:last-child) > * {
+  padding-bottom: 0.8em;
+}
+
+.mpk-board .mpk-grouped .route {
+  vertical-align: top;
+  padding-right: 0.8em;
+}
+
+.mpk-board .mpk-grouped .route span {
+  display: inline-block;
+  min-width: 3em;
+  border-radius: 6px;
+  background: #f4f4f4;
+  color: #000;
+  text-align: center;
+  font-size: 1.12em;
+  line-height: 1.95;
+  font-weight: 600;
+}
+
+.mpk-board .mpk-grouped td {
+  width: 100%;
+}
+
+.mpk-board .mpk-grouped .direction {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 0.94em;
+  font-weight: 500;
+}
+
+.mpk-board .mpk-grouped .direction i {
+  color: #bbb;
+}
+
+.mpk-board .departures {
+  margin-top: 0.35em;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.43em 1.05em;
+}
+
+.mpk-board .departures .time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.mpk-board .message {
+  display: flex;
+  gap: 0.55em;
+  border-top: 1px solid #555;
+  margin-top: 1.3em;
+  padding-top: 0.85em;
+  color: #bbb;
+  font-size: 0.85em;
+  line-height: 1.4;
+}
+
+.mpk-board .message i {
+  margin-top: 0.2em;
+}
+
+/* Keep the time visible in narrow mirror columns. */
+@container mpk (max-width: 310px) {
+  .mpk-board .mpk-classic,
+  .mpk-board .mpk-classic tbody {
+    display: block;
+  }
+
+  .mpk-board .mpk-classic thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .mpk-board .mpk-classic tbody tr {
+    display: grid;
+    grid-template-columns: 3.2em minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 6px;
+    border-top: 1px solid #282828;
+    padding-block: 0.5em;
+  }
+
+  .mpk-board .mpk-classic tbody td {
+    border: 0;
+    padding: 0;
+  }
+
+  .mpk-board .mpk-classic td.vehicle-notes {
+    grid-column: 2 / -1;
+    text-align: left;
+  }
+
+  .mpk-board .mpk-grouped .route {
+    padding-right: 0.5em;
+  }
 }

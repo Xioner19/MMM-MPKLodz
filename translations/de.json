@@ -2,7 +2,7 @@
   "LINE": "Linie",
   "DESTINATION": "Richtung",
   "DEPARTURE": "Abfahrt",
-  "AMENITIES": "Ausstattung",
+  "AMENITIES": "Fahrzeug",
   "SCHEDULE_ONLY": "Fahrplanzeiten • keine Echtzeitdaten verfügbar",
   "GTFS_PREDICTIONS": "GTFS • Minuten sind Prognosen, Uhrzeiten laut Fahrplan"
 }
