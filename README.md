@@ -128,7 +128,7 @@ Set `offlineFallback: true` in the `config` of each board that should keep worki
 
 Use `offlineFallback: "realtime"` instead of `true` to try the city’s [GTFS Realtime feeds](https://otwarte.miasto.lodz.pl/transport_komunikacja/) during ITS outages. Restart MagicMirror² online after changing modes so the worker can update the index. The default `false` and the timetable-only setting `true` keep their existing behavior.
 
-- A fresh ITS board always wins, even if it is empty. The helper requests `trip_updates.bin` and `vehicle_positions.bin` only when ITS fails or returns stale data. Boards share the downloads for 15 seconds. Each request has a 3.5-second timeout.
+- A fresh ITS board always wins, even if it is empty. The helper requests `trip_updates.bin` and `vehicle_positions.bin` only when ITS fails or returns stale data. Boards share the downloads for 15 seconds. Both files download in parallel with a six-second timeout.
 - During GTFS fallback, a countdown in minutes is an estimate. A clock time such as `17:12` is scheduled. The existing message area explains the difference. Normal ITS formatting returns automatically on recovery.
 - Estimates use the reported delay at the vehicle’s current stop. The delay may change before the vehicle reaches your stop. Departures from a terminus often have only a scheduled time.
 - The module checks the trip, route, vehicle, stop ID, sequence and service day. It rejects conflicting reports, data at least 90 seconds old, offsets over two hours and current-stop predictions more than 15 minutes from the vehicle report. Explicitly dated cancellations and skipped stops are omitted when they match the schedule.
