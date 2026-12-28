@@ -15,6 +15,7 @@
   "homepage": "https://github.com/Xioner19/MMM-MPKLodz#readme",
   "dependencies": {
     "csv-parser": "^3.2.1",
+    "protobufjs": "^8.8.1",
     "xml2js": "^0.6.2",
     "yauzl": "^3.4.0"
   },
@@ -38,6 +39,7 @@
     "lint": "eslint . --max-warnings=0",
     "test": "node --test",
     "check": "npm run lint && npm test",
+    "check:realtime": "node scripts/check-realtime.js",
     "check:gtfs": "node --max-old-space-size=64 scripts/check-gtfs.js"
   }
 }

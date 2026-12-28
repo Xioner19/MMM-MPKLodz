@@ -86,7 +86,7 @@ Module.register("MMM-MPKLodz", {
       instanceId: this.identifier,
       requestId: this.requestId,
       stopId: this.config.stopId,
-      offlineFallback: this.config.offlineFallback === true
+      offlineFallback: this.config.offlineFallback
     });
   },
 
@@ -98,10 +98,10 @@ Module.register("MMM-MPKLodz", {
     const previousMessage = this.tickerMessage;
     if (notification === "DEPARTURES") {
       // Each instance filters its own copy before maxEntries and local expiry.
-      const tickerMessage = payload.scheduled ? this.translate("SCHEDULE_ONLY") : payload.tickerMessage;
-      this.board = { ...payload, tickerMessage, departures: payload.departures.filter(this.matchesDeparture) };
+      const departures = payload.departures.filter(this.matchesDeparture);
+      this.board = { ...payload, departures };
       this.stopName = payload.stopName;
-      this.tickerMessage = tickerMessage;
+      if (!payload.scheduled) this.tickerMessage = payload.tickerMessage;
     } else if (notification === "DEPARTURES_ERROR") {
       if (this.board?.scheduled) {
         this.board = null;
@@ -126,13 +126,24 @@ Module.register("MMM-MPKLodz", {
     }
 
     const next = (this.board?.departures ?? [])
-      .filter(dep => dep.departureAt >= now)
+      .filter(dep => dep.departureAt >= now && (!dep.predictionExpiresAt || now < dep.predictionExpiresAt))
       .slice(0, this.config.maxEntries)
       .map(dep => {
         const minutes = Math.floor((dep.departureAt - now) / 60000);
         const time = dep.clock ?? (minutes === 0 ? "<1min" : `${minutes} min`);
         return { ...dep, minutes, time };
       });
+
+    if (this.board?.scheduled) {
+      // Only explain estimates while they are actually visible on this board.
+      const notice = next.some(d => d.predictionExpiresAt) ? "GTFS_PREDICTIONS" : "SCHEDULE_ONLY";
+      if (notice !== this.board.notice) {
+        this.board.notice = notice;
+        this.board.tickerMessage = this.translate(notice);
+        if (this.tickerMessage !== this.board.tickerMessage) refreshWrapper = true;
+        this.tickerMessage = this.board.tickerMessage;
+      }
+    }
 
     // Avoid rebuilding the table on every tick.
     const rowsChanged = next.length !== this.departures.length || next.some((dep, i) => {

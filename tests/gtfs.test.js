@@ -212,3 +212,50 @@ test("serve a valid restart cache while revalidation is still pending", async t 
   await restarted.pending;
   assert.equal((await restarted.get("572")).departures[0].clock, "01:10");
 });
+
+test("upgrading a selected stop builds paths while static boards make no realtime requests", async t => {
+  const dir = await tempDir(t);
+  const codes = ["423", "572"];
+  const calls = [];
+  const options = {
+    dir, now: () => monday, warn() {},
+    request: async (url, opts) => {
+      calls.push(url);
+      if (url.endsWith(".zip")) {
+        assert.deepEqual(opts.headers, {});
+        return new Response(await archive(), { headers: { etag: '"unchanged"' } });
+      }
+      throw new Error("offline");
+    }
+  };
+  const old = new ScheduleCache(codes, options);
+  await old.start();
+  await old.pending;
+  assert.equal(old.cache.index.traces, undefined);
+  const cache = new ScheduleCache(codes, { ...options, realtimeCodes: ["572"] });
+  await cache.start();
+  await cache.pending;
+  const { traces, patterns } = cache.cache.index;
+  assert.deepEqual(Object.keys(traces).sort(), ["a", "c"]);
+  const trace = traces.a;
+  const [stop, offset] = patterns[trace.pattern][2];
+  assert.equal(stop, "543");
+  assert.equal(trace.origin + offset, 19860);
+  assert.equal((await cache.get(572, true)).departures[0].clock, "05:31");
+  assert.equal((await cache.get(423, "realtime")).stopName, "Kurczaki");
+  assert.equal(calls.length, 2);
+  assert.equal((await cache.get(572, "realtime")).departures[0].clock, "05:31");
+  assert.equal(calls.length, 4);
+  const restarted = new ScheduleCache(codes, { ...options, realtimeCodes: ["572"] });
+  await restarted.start();
+  assert.equal(calls.length, 4);
+  assert.deepEqual(restarted.cache.index.patterns, patterns);
+});
+
+test("enable realtime for explicitly selected public stop numbers only", () => {
+  const cache = ScheduleCache.forModules(["realtime", true, "true", false].map((offlineFallback, i) => ({
+    module: "MMM-MPKLodz", config: { stopId: "0" + (572 + i), offlineFallback }
+  })));
+  assert.deepEqual(cache.codes, ["572", "573"]);
+  assert.deepEqual(cache.realtimeCodes, ["572"]);
+});

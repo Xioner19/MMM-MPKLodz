@@ -35,4 +35,4 @@ jobs:
       - run: npm run check
       - name: Check GTFS import with 1.4 million stop times
         if: matrix.os == 'ubuntu-24.04-arm'
-        run: npm run check:gtfs
+        run: npm run check:gtfs -- --realtime

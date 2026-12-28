@@ -10,7 +10,7 @@ module.exports = NodeHelper.create({
   },
 
   async departures({ stopId, offlineFallback }) {
-    const schedules = offlineFallback === true && this.schedules;
+    const schedules = [true, "realtime"].includes(offlineFallback) && this.schedules;
     if (!schedules) return this.boards.get(stopId);
 
     schedules.refresh();
@@ -19,7 +19,7 @@ module.exports = NodeHelper.create({
       if (Math.abs(Date.now() - board.observedAt) > 90000) throw new Error("Stale ITS response");
       return board;
     } catch (error) {
-      const timetable = await schedules.get(stopId);
+      const timetable = await schedules.get(stopId, offlineFallback);
       if (timetable) return timetable;
       throw error;
     }
