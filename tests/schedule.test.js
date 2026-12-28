@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { coversToday, scheduledBoard } = require("../lib/schedule");
+const { coversToday, keepNightService, scheduledBoard } = require("../lib/schedule");
 
 const ms = Date.parse;
 const row = (service, seconds) => ({ route: "12", direction: "Stoki", service, seconds, type: "tram" });
@@ -68,4 +68,23 @@ test("do not extrapolate weekly trips past service dates or ignore a removal", (
   assert.equal(scheduledBoard(index, "572", ms("2026-12-29T00:00:00+01:00")), null);
   index.exceptions = index.exceptions.filter(e => !e.added);
   assert.equal(coversToday(index, ms("2026-12-28T12:00:00Z")), false);
+});
+
+test("a new feed can move 25:10 to 01:10 without duplicating departures or mixing stops", () => {
+  const now = ms("2026-12-28T00:01:00+01:00");
+  const old = schedule([row("night", 90600), row("night", 94200), row("night", 86340)]);
+  const next = schedule([row("holiday", 4200)]);
+  next.start = "20261228";
+  keepNightService(old, next, now);
+  const updated = schedule([row("holiday", 4200)]);
+  updated.start = next.start;
+  keepNightService(next, updated, now);
+  const clocks = data => scheduledBoard(data, "572", now).departures.map(d => d.clock);
+  assert.deepEqual(clocks(next), ["01:10", "02:10"]);
+  assert.deepEqual(clocks(updated), ["01:10", "02:10"]);
+  const changed = schedule([row("holiday", 4200)]);
+  changed.start = next.start;
+  changed.stops[572].name = "Another platform";
+  keepNightService(old, changed, now);
+  assert.deepEqual(clocks(changed), ["01:10"]);
 });

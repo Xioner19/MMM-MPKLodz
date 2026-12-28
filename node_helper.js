@@ -15,9 +15,7 @@ module.exports = NodeHelper.create({
 
     schedules.refresh();
     try {
-      const board = await this.boards.get(stopId);
-      if (Math.abs(Date.now() - board.observedAt) > 90000) throw new Error("Stale ITS response");
-      return board;
+      return await this.boards.get(stopId);
     } catch (error) {
       const timetable = await schedules.get(stopId, offlineFallback);
       if (timetable) return timetable;
