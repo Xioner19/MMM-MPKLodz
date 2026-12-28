@@ -3,12 +3,13 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const BoardStore = require("../lib/board-store");
 
 function source(file) {
   return readFileSync(path.join(__dirname, "..", file), "utf8");
 }
 
-function client(identifier, stopId) {
+function client(identifier, stopId, options = {}) {
   const timers = new Map();
   let time = 100000;
   let module;
@@ -19,7 +20,7 @@ function client(identifier, stopId) {
     clearInterval: id => timers.delete(id)
   });
   const instance = {
-    ...module, identifier, config: { ...module.defaults, stopId }, renders: 0,
+    ...module, identifier, config: { ...module.defaults, stopId, ...options }, renders: 0,
     sendSocketNotification(name, payload) { this.request = payload; },
     updateDom() { this.renders++; },
     advance(ms) {
@@ -35,8 +36,13 @@ function client(identifier, stopId) {
 function helper(fetchBoard) {
   const context = {
     module: {},
-    require: name => name === "node_helper" ? { create: obj => obj } :
-      { ...require("../lib/its"), fetchBoard }
+    require: name => {
+      if (name === "node_helper") return { create: obj => obj };
+      assert.equal(name, "./lib/board-store");
+      return class extends BoardStore {
+        constructor() { super({ load: fetchBoard, now: () => 100000 }); }
+      };
+    }
   };
   vm.runInNewContext(source("node_helper.js"), context);
   const instance = context.module.exports;
@@ -88,7 +94,7 @@ test("simultaneous requests share a fetch, and a failure can be retried", async 
   await send("a", "572");
   assert.equal(calls, 2);
   assert.equal(responses.at(-1)[0], "DEPARTURES");
-  assert.equal(backend.pending.size, 0);
+  assert.equal(backend.boards.pending.size, 0);
 });
 
 test("ignore old requests and stop all timers while suspended", () => {
@@ -138,4 +144,82 @@ test("keep only a recent board on failure, expire it, then recover", () => {
   assert.equal(a.stopName, "back");
   assert.equal(a.tickerMessage, "Alert");
   assert.equal(a.departures.length, 1);
+});
+
+test("filter complete lines and directions before the row limit and local countdown", () => {
+  const a = client("a", "1370", {
+    lines: [" 10b ", 14], directions: [" Olechow ", "Dw.  Lodz Dabrowa"], maxEntries: 1
+  });
+  const payload = {
+    ...a.request, ...board("Retkinia"),
+    departures: [
+      { route: "10A", direction: "OLECHÓW", departureAt: 101000 },
+      { route: "10B", direction: "OLECHÓW ZAJEZDNIA", departureAt: 102000 },
+      { route: "10B", direction: "OLECHÓW", departureAt: 103000 },
+      { route: "14", direction: "DW. ŁÓDŹ DĄBROWA", departureAt: 114000 }
+    ]
+  };
+  a.socketNotificationReceived("DEPARTURES", payload);
+  assert.equal(payload.departures.length, 4);
+  assert.equal(a.departures.length, 1);
+  assert.equal(a.departures[0].route, "10B");
+  a.advance(4000);
+  assert.equal(a.departures[0].route, "14");
+  assert.equal(a.departures[0].direction, "DW. ŁÓDŹ DĄBROWA");
+});
+
+test("separate filters can reuse a single cached board with independent timers", async () => {
+  const a = client("a", "0572", { lines: [12], updateInterval: 20000 });
+  const b = client("b", 572, { lines: ["52"], updateInterval: 30000 });
+  const c = client("c", 572, { directions: ["Stoki"] });
+  let calls = 0;
+  const backend = helper(async () => { calls++; return board("Piotrkowska Centrum"); });
+  backend.sendSocketNotification = (name, data) => {
+    for (const instance of [a, b, c]) instance.socketNotificationReceived(name, data);
+  };
+  for (const instance of [a, b, c]) {
+    await backend.socketNotificationReceived("GET_DEPARTURES", instance.request);
+  }
+  assert.equal(calls, 1);
+  assert.deepEqual(a.departures.map(row => row.route), ["12"]);
+  assert.deepEqual(b.departures.map(row => row.route), ["52"]);
+  assert.equal(c.departures.length, 0);
+  assert.equal(c.tickerMessage, "Alert");
+  assert.equal(a.timers.get(a.timer), 20000);
+  assert.equal(b.timers.get(b.timer), 30000);
+  assert.equal(c.timers.get(c.timer), 60000);
+  a.suspend();
+  a.resume();
+  assert.equal(a.timers.get(a.timer), 20000);
+});
+
+test("invalid options cannot start an uncontrolled timer or broaden a filter", () => {
+  for (const options of [
+    { lines: "10B" }, { lines: [false] }, { directions: [1] }, { directions: ["  "] },
+    { updateInterval: 0 }, { updateInterval: 61000 }, { updateInterval: "30000" }
+  ]) {
+    const instance = client("a", 572, options);
+    instance.resume();
+    assert.match(instance.tickerMessage, /^Error:/);
+    assert.equal(instance.request, undefined);
+    assert.equal(instance.timers.size, 0);
+  }
+});
+
+test("refresh changed rows without restarting a long message on a short interval", () => {
+  const instance = client("a", "572", { updateInterval: 20000 });
+  const reply = data => instance.socketNotificationReceived("DEPARTURES", { ...instance.request, ...data });
+  reply(board("stop"));
+  const body = { isConnected: true, replaceWith(replacement) { this.replacement = replacement; } };
+  instance.tableBody = body;
+  instance.createTableBody = () => ({ route: instance.departures[0].route });
+  instance.fetchDepartures();
+  const changed = board("stop");
+  changed.departures[0].route = "10B";
+  reply(changed);
+  assert.equal(body.replacement.route, "10B");
+  assert.equal(instance.renders, 1);
+  instance.fetchDepartures();
+  reply({ ...changed, tickerMessage: "New alert" });
+  assert.equal(instance.renders, 2);
 });

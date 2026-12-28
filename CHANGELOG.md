@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Support independent `lines`, `directions` and `updateInterval` options on each board. Existing configurations still show all lines and poll once per minute.
+- Cache shared stop responses for up to 10 seconds, retry transient failures once and respect ITS throttling.
+- Keep the scrolling message in place across refreshes when its text and stop name are unchanged.
 - Filter expired ITS entries and sort departures before applying the row limit.
 - Use remaining seconds for both absolute and relative times. Update the countdown locally.
 - Route responses to the requesting MagicMirror² instance and share concurrent requests for the same stop.
