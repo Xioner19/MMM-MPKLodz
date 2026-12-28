@@ -2,5 +2,6 @@
   "LINE": "Linie",
   "DESTINATION": "Richtung",
   "DEPARTURE": "Abfahrt",
-  "AMENITIES": "Ausstattung"
+  "AMENITIES": "Ausstattung",
+  "SCHEDULE_ONLY": "Fahrplanzeiten • keine Echtzeitdaten verfügbar"
 }

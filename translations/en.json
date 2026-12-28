@@ -2,5 +2,6 @@
   "LINE": "Line",
   "DESTINATION": "Destination",
   "DEPARTURE": "Departure",
-  "AMENITIES": "Amenities"
+  "AMENITIES": "Amenities",
+  "SCHEDULE_ONLY": "Scheduled times • live data unavailable"
 }

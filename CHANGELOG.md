@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add per-board `offlineFallback` for scheduled Łódź departures when ITS fails. It defaults to off.
+- Import the city GTFS archive in a background worker, cache selected stops across restarts and apply service exceptions and night schedules.
+- Add a repeatable large-feed check on Linux ARM64.
 - Support independent `lines`, `directions` and `updateInterval` options on each board. Existing configurations still show all lines and poll once per minute.
 - Cache shared stop responses for up to 10 seconds, retry transient failures once and respect ITS throttling.
 - Keep the scrolling message in place across refreshes when its text and stop name are unchanged.
