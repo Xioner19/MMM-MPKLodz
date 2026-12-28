@@ -4,52 +4,104 @@ Module.register("MMM-MPKLodz", {
     fade: true,
     fadePoint: 0.25,
     maxEntries: 10,
-    redThreshold: 2,         
-    showAmenities: true     
+    redThreshold: 2,
+    showAmenities: true
   },
-  
-  getTranslations: function () {
+
+  getTranslations() {
     return {
-        de: "translations/de.json",
-        en: "translations/en.json",
-        pl: "translations/pl.json",
-        uk: "translations/uk.json" 
+      de: "translations/de.json",
+      en: "translations/en.json",
+      pl: "translations/pl.json",
+      uk: "translations/uk.json"
     };
-},
+  },
+
   start() {
+    this.board = null;
     this.departures = [];
     this.stopName = "";
     this.tickerMessage = "";
-    this.scheduleUpdate();
+    this.sequence = 0;
+    this.resume();
   },
 
   getStyles() {
     return ["MMM-MPKLodz.css", "font-awesome.css"];
   },
 
-  scheduleUpdate() {
-    if (this.timer) {
-      clearInterval(this.timer);
-    }
+  suspend() {
+    clearInterval(this.timer);
+    clearInterval(this.clockTimer);
+    this.requestId = null;
+  },
+
+  resume() {
+    this.suspend();
+    this.refreshTimes();
     this.fetchDepartures();
     this.timer = setInterval(() => this.fetchDepartures(), 60000);
-  }, 
-  
+    this.clockTimer = setInterval(() => this.refreshTimes(), 1000);
+  },
+
   fetchDepartures() {
-    this.sendSocketNotification("GET_DEPARTURES", this.config.stopId);
+    this.requestId = `${Date.now()}-${++this.sequence}`;
+    this.sendSocketNotification("GET_DEPARTURES", {
+      instanceId: this.identifier,
+      requestId: this.requestId,
+      stopId: this.config.stopId
+    });
   },
 
   socketNotificationReceived(notification, payload) {
+    if (!this.requestId || payload?.instanceId !== this.identifier ||
+        payload.requestId !== this.requestId) return;
+
     if (notification === "DEPARTURES") {
+      this.board = payload;
       this.stopName = payload.stopName;
       this.tickerMessage = payload.tickerMessage;
-      this.departures = payload.departures.slice(0, this.config.maxEntries);
-      this.updateDom();
     } else if (notification === "DEPARTURES_ERROR") {
+      this.tickerMessage = `Error: ${payload.message}`;
+    } else {
+      return;
+    }
+    this.requestId = null;
+    this.refreshTimes(true);
+  },
+
+  refreshTimes(force = false) {
+    const now = Date.now();
+    // A transient failure must never leave a frozen countdown on screen.
+    if (this.board && now - this.board.observedAt > 90000) {
+      if (this.tickerMessage === this.board.tickerMessage) this.tickerMessage = "";
+      this.board = null;
       this.stopName = "";
-      this.departures = [];
-      this.tickerMessage = `Error: ${payload}`;
-      this.updateDom();
+      force = true;
+    }
+
+    const next = (this.board?.departures ?? [])
+      .filter(dep => dep.departureAt >= now)
+      .slice(0, this.config.maxEntries)
+      .map(dep => {
+        const minutes = Math.floor((dep.departureAt - now) / 60000);
+        const time = dep.clock ?? (minutes === 0 ? "<1min" : `${minutes} min`);
+        return { ...dep, minutes, time };
+      });
+
+    // Avoid rebuilding the table on every tick.
+    if (force || next.length !== this.departures.length || next.some((dep, i) =>
+      dep.departureAt !== this.departures[i].departureAt || dep.minutes !== this.departures[i].minutes
+    )) {
+      this.departures = next;
+      if (!force && this.tableBody?.isConnected) {
+        // Updating the entire module on each tick would restart the scrolling message.
+        const body = this.createTableBody();
+        this.tableBody.replaceWith(body);
+        this.tableBody = body;
+      } else {
+        this.updateDom();
+      }
     }
   },
 
@@ -71,7 +123,7 @@ Module.register("MMM-MPKLodz", {
     iconAndLineHeader.colSpan = 2;
     iconAndLineHeader.innerText = this.translate("LINE");
     headerRow.appendChild(iconAndLineHeader);
-    
+
     [
       this.translate("DESTINATION"),
       this.translate("DEPARTURE")
@@ -80,51 +132,18 @@ Module.register("MMM-MPKLodz", {
       th.innerText = label;
       headerRow.appendChild(th);
     });
-    
+
     if (this.config.showAmenities) {
       const th = document.createElement("th");
       th.innerText = this.translate("AMENITIES");
       headerRow.appendChild(th);
     }
-    
-    
 
     thead.appendChild(headerRow);
     table.appendChild(thead);
 
-    const tbody = document.createElement("tbody");
-
-    this.departures.forEach((dep, index) => {
-      const row = document.createElement("tr");
-
-      row.appendChild(this.createIconCell(dep.route, dep.type));
-
-      const routeCell = document.createElement("td");
-      routeCell.className = "route";
-      routeCell.innerText = dep.route;
-      row.appendChild(routeCell);
-
-      const dirCell = document.createElement("td");
-      dirCell.innerText = dep.direction;
-      row.appendChild(dirCell);
-
-      const timeCell = document.createElement("td");
-      timeCell.className = "time";
-      timeCell.innerHTML = this.formatTime(dep.time, dep.minutes);
-      row.appendChild(timeCell);
-
-      if (this.config.showAmenities) {
-        const featCell = document.createElement("td");
-        featCell.className = "vehicle-notes";
-        featCell.innerHTML = this.getFeatureIcons(dep.features || "");
-        row.appendChild(featCell);
-      }      
-
-      this.applyFadeEffect(row, index, this.departures.length);
-      tbody.appendChild(row);
-    });
-
-    table.appendChild(tbody);
+    this.tableBody = this.createTableBody();
+    table.appendChild(this.tableBody);
     wrapper.appendChild(table);
 
     if (this.tickerMessage) {
@@ -139,10 +158,49 @@ Module.register("MMM-MPKLodz", {
     return wrapper;
   },
 
-  createIconCell(route, type) {
+  createTableBody() {
+    const tbody = document.createElement("tbody");
+
+    this.departures.forEach((dep, index) => {
+      const row = document.createElement("tr");
+
+      row.appendChild(this.createIconCell(dep.type));
+
+      const routeCell = document.createElement("td");
+      routeCell.className = "route";
+      routeCell.innerText = dep.route;
+      row.appendChild(routeCell);
+
+      const dirCell = document.createElement("td");
+      dirCell.innerText = dep.direction;
+      row.appendChild(dirCell);
+
+      const timeCell = document.createElement("td");
+      timeCell.className = "time";
+      const time = document.createElement("span");
+      if (dep.minutes <= this.config.redThreshold) time.className = "red_font blink";
+      time.textContent = dep.time;
+      timeCell.appendChild(time);
+      row.appendChild(timeCell);
+
+      if (this.config.showAmenities) {
+        const featCell = document.createElement("td");
+        featCell.className = "vehicle-notes";
+        featCell.innerHTML = this.getFeatureIcons(dep.features || "");
+        row.appendChild(featCell);
+      }
+
+      this.applyFadeEffect(row, index, this.departures.length);
+      tbody.appendChild(row);
+    });
+
+    return tbody;
+  },
+
+  createIconCell(type) {
     const cell = document.createElement("td");
     cell.className = "icon";
-  
+
     if (type === "bus") {
       cell.innerHTML = '<i class="fas fa-bus"></i>';
     } else if (type === "tram") {
@@ -150,23 +208,15 @@ Module.register("MMM-MPKLodz", {
     } else {
       cell.innerHTML = '<i class="fas fa-question"></i>';
     }
-  
-    return cell;
-  },
 
-  formatTime(time, minutes) {
-    if (minutes <= this.config.redThreshold) {
-      return `<span class='red_font blink'>${time}</span>`;
-    } else {
-      return `<span>${time}</span>`;
-    }
+    return cell;
   },
 
   getFeatureIcons(features) {
     const icons = {
       "B": "fa-ticket",
       "K": "fa-snowflake",
-      "N": "fa-wheelchair",  
+      "N": "fa-wheelchair",
       "Z": "fa-credit-card",
       "R": "fa-bicycle"
     };
