@@ -5,7 +5,8 @@ Module.register("MMM-MPKLodz", {
     lines: [],
     directions: [],
     updateInterval: 60000,
-    fade: true,
+    layout: "classic",
+    fade: false,
     fadePoint: 0.25,
     maxEntries: 10,
     redThreshold: 2,
@@ -156,7 +157,7 @@ Module.register("MMM-MPKLodz", {
     if (!refreshWrapper && !rowsChanged) return;
 
     if (!refreshWrapper && this.tableBody?.isConnected) {
-      // A full redraw on a short polling interval would cut off the scrolling message.
+      // Keep the stop heading and notice in place while the countdown changes.
       const body = this.createTableBody();
       this.tableBody.replaceWith(body);
       this.tableBody = body;
@@ -165,124 +166,135 @@ Module.register("MMM-MPKLodz", {
     }
   },
 
+  makeElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  },
+
   getDom() {
-    const wrapper = document.createElement("div");
-    wrapper.className = "wrapper";
-
-    const title = document.createElement("div");
-    title.className = "stop-name";
-    title.innerText = this.stopName || "—";
-    wrapper.appendChild(title);
-
-    const table = document.createElement("table");
-    table.className = "MMM-MPKLodz";
-
-    const thead = document.createElement("thead");
-    const headerRow = document.createElement("tr");
-    const iconAndLineHeader = document.createElement("th");
-    iconAndLineHeader.colSpan = 2;
-    iconAndLineHeader.innerText = this.translate("LINE");
-    headerRow.appendChild(iconAndLineHeader);
-
-    [
-      this.translate("DESTINATION"),
-      this.translate("DEPARTURE")
-    ].forEach(label => {
-      const th = document.createElement("th");
-      th.innerText = label;
-      headerRow.appendChild(th);
-    });
-
-    if (this.config.showAmenities) {
-      const th = document.createElement("th");
-      th.innerText = this.translate("AMENITIES");
-      headerRow.appendChild(th);
+    const grouped = this.config.layout === "grouped";
+    const wrapper = this.makeElement("div", "mpk-board");
+    const title = this.makeElement("div", "stop-name");
+    title.append(this.makeElement("span", "", this.stopName || "—"));
+    if (this.stopName) {
+      title.append(this.makeElement("span", "stop-code", String(this.config.stopId).padStart(4, "0")));
     }
+    wrapper.append(title);
 
-    thead.appendChild(headerRow);
-    table.appendChild(thead);
+    const table = this.makeElement("table", grouped ? "mpk-grouped" : "mpk-classic");
+    if (!grouped) {
+      const header = this.makeElement("thead");
+      const row = this.makeElement("tr");
+      row.append(
+        this.makeElement("th", "route", this.translate("LINE")),
+        this.makeElement("th", "direction", this.translate("DESTINATION")),
+        this.makeElement("th", "time", this.translate("DEPARTURE"))
+      );
+      if (this.config.showAmenities) {
+        row.append(this.makeElement("th", "vehicle-notes", this.translate("AMENITIES")));
+      }
+      header.append(row);
+      table.append(header);
+    }
 
     this.tableBody = this.createTableBody();
-    table.appendChild(this.tableBody);
-    wrapper.appendChild(table);
+    table.append(this.tableBody);
+    wrapper.append(table);
 
     if (this.tickerMessage) {
-      const messageWrapper = document.createElement("div");
-      messageWrapper.className = "message";
-      const messageSpan = document.createElement("span");
-      messageSpan.innerText = this.tickerMessage;
-      messageWrapper.appendChild(messageSpan);
-      wrapper.appendChild(messageWrapper);
+      const message = this.makeElement("div", "message");
+      message.append(
+        this.makeElement("i", "fas fa-circle-info"),
+        this.makeElement("span", "", this.tickerMessage)
+      );
+      wrapper.append(message);
     }
-
     return wrapper;
   },
 
-  createTableBody() {
-    const tbody = document.createElement("tbody");
-
-    this.departures.forEach((dep, index) => {
-      const row = document.createElement("tr");
-
-      row.appendChild(this.createIconCell(dep.type));
-
-      const routeCell = document.createElement("td");
-      routeCell.className = "route";
-      routeCell.innerText = dep.route;
-      row.appendChild(routeCell);
-
-      const dirCell = document.createElement("td");
-      dirCell.innerText = dep.direction;
-      row.appendChild(dirCell);
-
-      const timeCell = document.createElement("td");
-      timeCell.className = "time";
-      const time = document.createElement("span");
-      if (dep.minutes <= this.config.redThreshold) time.className = "red_font blink";
-      time.textContent = dep.time;
-      timeCell.appendChild(time);
-      row.appendChild(timeCell);
-
-      if (this.config.showAmenities) {
-        const featCell = document.createElement("td");
-        featCell.className = "vehicle-notes";
-        featCell.innerHTML = this.getFeatureIcons(dep.features || "");
-        row.appendChild(featCell);
-      }
-
-      this.applyFadeEffect(row, index, this.departures.length);
-      tbody.appendChild(row);
-    });
-
-    return tbody;
-  },
-
-  createIconCell(type) {
-    const cell = document.createElement("td");
-    cell.className = "icon";
-
-    if (type === "bus") {
-      cell.innerHTML = '<i class="fas fa-bus"></i>';
-    } else if (type === "tram") {
-      cell.innerHTML = '<i class="fas fa-train-tram"></i>';
-    } else {
-      cell.innerHTML = '<i class="fas fa-question"></i>';
+  groupDepartures() {
+    // The visible list is already filtered, ordered and limited. Map preserves
+    // the first departure of each group even when the next trip moves up.
+    const groups = new Map();
+    for (const dep of this.departures) {
+      const key = JSON.stringify([dep.route, dep.direction, dep.type]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(dep);
     }
-
-    return cell;
+    return [...groups.values()];
   },
 
-  getFeatureIcons(features) {
+  createTableBody() {
+    const body = this.makeElement("tbody");
+    const rows = this.config.layout === "grouped"
+      ? this.groupDepartures().map(group => this.createGroupedRow(group))
+      : this.departures.map(dep => this.createClassicRow(dep));
+    rows.forEach((row, index) => {
+      this.applyFadeEffect(row, index, rows.length);
+      body.append(row);
+    });
+    return body;
+  },
+
+  createClassicRow(dep) {
+    const row = this.makeElement("tr");
+    const line = this.makeElement("td", "route");
+    line.append(this.vehicleIcon(dep.type), this.makeElement("span", "", dep.route));
+    const time = this.makeElement("td", "time");
+    time.append(this.departureTime(dep));
+    row.append(line, this.makeElement("td", "direction", dep.direction), time);
+    if (this.config.showAmenities) row.append(this.amenities(dep, "td"));
+    return row;
+  },
+
+  createGroupedRow(group) {
+    const first = group[0];
+    const row = this.makeElement("tr");
+    const line = this.makeElement("th", "route");
+    line.scope = "row";
+    line.append(this.makeElement("span", "", first.route));
+
+    const details = this.makeElement("td");
+    const direction = this.makeElement("div", "direction");
+    direction.append(this.vehicleIcon(first.type), this.makeElement("span", "", first.direction));
+    const times = this.makeElement("div", "departures");
+    for (const dep of group) {
+      const item = this.makeElement("span", "time");
+      item.append(this.departureTime(dep));
+      if (this.config.showAmenities && dep.features) item.append(this.amenities(dep, "span"));
+      times.append(item);
+    }
+    details.append(direction, times);
+    row.append(line, details);
+    return row;
+  },
+
+  departureTime(dep) {
+    const time = this.makeElement("span", dep.minutes <= this.config.redThreshold ? "due" : "");
+    if (dep.clock) {
+      time.textContent = dep.clock;
+    } else {
+      time.append(dep.minutes === 0 ? "<1" : String(dep.minutes), this.makeElement("span", "unit", " min"));
+    }
+    return time;
+  },
+
+  vehicleIcon(type) {
+    const icon = type === "bus" ? "bus" : type === "tram" ? "train-tram" : "question";
+    return this.makeElement("i", "fas fa-" + icon);
+  },
+
+  amenities(dep, tag) {
     const icons = {
-      "B": "fa-ticket",
-      "K": "fa-snowflake",
-      "N": "fa-wheelchair",
-      "Z": "fa-credit-card",
-      "R": "fa-bicycle"
+      B: "ticket", K: "snowflake", N: "wheelchair", Z: "credit-card", R: "bicycle"
     };
-    return features.split("")
-      .map(f => icons[f] ? `<i class="fas ${icons[f]}"></i>` : "")
-      .join(" ");
+    const notes = this.makeElement(tag, "vehicle-notes");
+    for (const code of dep.features || "") {
+      if (icons[code]) notes.append(this.makeElement("i", "fas fa-" + icons[code]));
+    }
+    return notes;
   },
 
   applyFadeEffect(element, index, total) {

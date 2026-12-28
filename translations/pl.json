@@ -2,7 +2,7 @@
   "LINE": "Linia",
   "DESTINATION": "Kierunek",
   "DEPARTURE": "Odjazd",
-  "AMENITIES": "Udogodnienia",
+  "AMENITIES": "Pojazd",
   "SCHEDULE_ONLY": "Rozkład planowy • brak danych na żywo",
   "GTFS_PREDICTIONS": "GTFS • minuty oznaczają prognozę, godziny są planowe"
 }
