@@ -1,9 +1,9 @@
 const NodeHelper = require("node_helper");
-const { fetchBoard, stopNumber } = require("./lib/its");
+const BoardStore = require("./lib/board-store");
 
 module.exports = NodeHelper.create({
   start() {
-    this.pending = new Map();
+    this.boards = new BoardStore();
   },
 
   async socketNotificationReceived(notification, payload) {
@@ -12,12 +12,7 @@ module.exports = NodeHelper.create({
     // MagicMirror broadcasts helper notifications to every instance.
     const { instanceId, requestId } = payload;
     try {
-      const stopId = stopNumber(payload.stopId);
-      if (!this.pending.has(stopId)) {
-        const board = fetchBoard(stopId).finally(() => this.pending.delete(stopId));
-        this.pending.set(stopId, board);
-      }
-      const result = await this.pending.get(stopId);
+      const result = await this.boards.get(payload.stopId);
       this.sendSocketNotification("DEPARTURES", { instanceId, requestId, ...result });
     } catch (error) {
       this.sendSocketNotification("DEPARTURES_ERROR", { instanceId, requestId, message: error.message });

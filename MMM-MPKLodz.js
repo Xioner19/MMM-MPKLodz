@@ -1,6 +1,9 @@
 Module.register("MMM-MPKLodz", {
   defaults: {
     stopId: "572",
+    lines: [],
+    directions: [],
+    updateInterval: 60000,
     fade: true,
     fadePoint: 0.25,
     maxEntries: 10,
@@ -23,7 +26,33 @@ Module.register("MMM-MPKLodz", {
     this.stopName = "";
     this.tickerMessage = "";
     this.sequence = 0;
+    try {
+      this.matchesDeparture = this.createFilter();
+    } catch (error) {
+      this.tickerMessage = `Error: ${error.message}`;
+      return;
+    }
     this.resume();
+  },
+
+  createFilter() {
+    const normalize = value => String(value).trim().replace(/\s+/g, " ")
+      .toUpperCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("Ł", "L");
+
+    const values = key => {
+      const list = this.config[key];
+      if (!Array.isArray(list) || list.some(item =>
+        !(typeof item === "string" || (key === "lines" && Number.isInteger(item))) ||
+        !normalize(item))) {
+        throw new Error(`Invalid ${key} filter`);
+      }
+      return new Set(list.map(normalize));
+    };
+
+    const lines = values("lines");
+    const directions = values("directions");
+    return dep => (!lines.size || lines.has(normalize(dep.route))) &&
+      (!directions.size || directions.has(normalize(dep.direction)));
   },
 
   getStyles() {
@@ -38,9 +67,15 @@ Module.register("MMM-MPKLodz", {
 
   resume() {
     this.suspend();
+    if (!this.matchesDeparture) return;
+    const interval = this.config.updateInterval;
+    if (!Number.isInteger(interval) || interval < 20000 || interval > 60000) {
+      this.tickerMessage = "Error: updateInterval must be 20000–60000 ms";
+      return;
+    }
     this.refreshTimes();
     this.fetchDepartures();
-    this.timer = setInterval(() => this.fetchDepartures(), 60000);
+    this.timer = setInterval(() => this.fetchDepartures(), interval);
     this.clockTimer = setInterval(() => this.refreshTimes(), 1000);
   },
 
@@ -57,8 +92,11 @@ Module.register("MMM-MPKLodz", {
     if (!this.requestId || payload?.instanceId !== this.identifier ||
         payload.requestId !== this.requestId) return;
 
+    const previousStop = this.stopName;
+    const previousMessage = this.tickerMessage;
     if (notification === "DEPARTURES") {
-      this.board = payload;
+      // Each instance filters its own copy before maxEntries and local expiry.
+      this.board = { ...payload, departures: payload.departures.filter(this.matchesDeparture) };
       this.stopName = payload.stopName;
       this.tickerMessage = payload.tickerMessage;
     } else if (notification === "DEPARTURES_ERROR") {
@@ -67,17 +105,17 @@ Module.register("MMM-MPKLodz", {
       return;
     }
     this.requestId = null;
-    this.refreshTimes(true);
+    this.refreshTimes(previousStop !== this.stopName || previousMessage !== this.tickerMessage);
   },
 
-  refreshTimes(force = false) {
+  refreshTimes(refreshWrapper = false) {
     const now = Date.now();
     // A transient failure must never leave a frozen countdown on screen.
     if (this.board && now - this.board.observedAt > 90000) {
       if (this.tickerMessage === this.board.tickerMessage) this.tickerMessage = "";
       this.board = null;
       this.stopName = "";
-      force = true;
+      refreshWrapper = true;
     }
 
     const next = (this.board?.departures ?? [])
@@ -90,18 +128,22 @@ Module.register("MMM-MPKLodz", {
       });
 
     // Avoid rebuilding the table on every tick.
-    if (force || next.length !== this.departures.length || next.some((dep, i) =>
-      dep.departureAt !== this.departures[i].departureAt || dep.minutes !== this.departures[i].minutes
-    )) {
-      this.departures = next;
-      if (!force && this.tableBody?.isConnected) {
-        // Updating the entire module on each tick would restart the scrolling message.
-        const body = this.createTableBody();
-        this.tableBody.replaceWith(body);
-        this.tableBody = body;
-      } else {
-        this.updateDom();
-      }
+    const rowsChanged = next.length !== this.departures.length || next.some((dep, i) => {
+      const current = this.departures[i];
+      return dep.route !== current.route || dep.direction !== current.direction ||
+        dep.type !== current.type || dep.features !== current.features ||
+        dep.departureAt !== current.departureAt || dep.time !== current.time || dep.minutes !== current.minutes;
+    });
+    this.departures = next;
+    if (!refreshWrapper && !rowsChanged) return;
+
+    if (!refreshWrapper && this.tableBody?.isConnected) {
+      // A full redraw on a short polling interval would cut off the scrolling message.
+      const body = this.createTableBody();
+      this.tableBody.replaceWith(body);
+      this.tableBody = body;
+    } else {
+      this.updateDom();
     }
   },
 
