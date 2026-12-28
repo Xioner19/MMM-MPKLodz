@@ -3,5 +3,6 @@
   "DESTINATION": "Destination",
   "DEPARTURE": "Departure",
   "AMENITIES": "Amenities",
-  "SCHEDULE_ONLY": "Scheduled times • live data unavailable"
+  "SCHEDULE_ONLY": "Scheduled times • live data unavailable",
+  "GTFS_PREDICTIONS": "GTFS • countdowns are estimates, clock times are scheduled"
 }

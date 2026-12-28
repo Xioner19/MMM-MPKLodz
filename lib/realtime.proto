@@ -1,0 +1,52 @@
+// Fields consumed from https://gtfs.org/documentation/realtime/reference/
+// Unknown fields are skipped. Preserve presence, especially for delay = 0.
+syntax = "proto2";
+message FeedMessage {
+  required Header header = 1;
+  repeated Entity entity = 2;
+}
+message Header {
+  required string gtfs_realtime_version = 1;
+  optional uint32 incrementality = 2;
+  optional uint64 timestamp = 3;
+  optional string feed_version = 4;
+}
+message Entity {
+  required string id = 1;
+  optional bool is_deleted = 2;
+  optional Update trip_update = 3;
+  optional Vehicle vehicle = 4;
+  optional Alert alert = 5;
+}
+message Trip {
+  optional string trip_id = 1;
+  optional string start_date = 3;
+  optional uint32 schedule_relationship = 4;
+  optional string route_id = 5;
+}
+message Descriptor { optional string id = 1; }
+message Update {
+  required Trip trip = 1;
+  repeated StopUpdate stop_time_update = 2;
+  optional Descriptor vehicle = 3;
+  optional uint64 timestamp = 4;
+}
+message StopUpdate {
+  optional uint32 stop_sequence = 1;
+  optional Event arrival = 2;
+  optional Event departure = 3;
+  optional string stop_id = 4;
+  optional uint32 schedule_relationship = 5;
+}
+message Event {
+  optional int32 delay = 1;
+  optional int64 time = 2;
+}
+message Vehicle {
+  optional Trip trip = 1;
+  optional uint32 current_stop_sequence = 3;
+  optional uint64 timestamp = 5;
+  optional string stop_id = 7;
+  optional Descriptor vehicle = 8;
+}
+message Alert {}

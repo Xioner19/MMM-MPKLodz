@@ -42,16 +42,17 @@ async function generate(path) {
   await pipeline(zip.outputStream, createWriteStream(path));
 }
 
-async function check(path) {
+async function check(path, realtime) {
   const dir = await mkdtemp(join(tmpdir(), "gtfs-check-"));
   try {
     const source = path || join(dir, "sample.zip");
     if (!path) await generate(source);
     const start = performance.now();
-    const index = await importSchedule(source, codes);
+    const index = await importSchedule(source, codes, realtime ? codes : []);
     const elapsed = Math.round(performance.now() - start);
     if (!path) {
       assert.equal(index.stopTimeCount, 1400000);
+      if (realtime) assert.ok(index.patterns.length && Object.keys(index.traces).length);
       for (const code of codes) assert.ok(index.stops[code].rows.length > 450);
     }
     const bytes = Buffer.byteLength(JSON.stringify(index));
@@ -63,7 +64,8 @@ async function check(path) {
   }
 }
 
-check(process.argv[2]).catch(error => {
+const args = process.argv.slice(2);
+check(args.find(arg => arg !== "--realtime"), args.includes("--realtime")).catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

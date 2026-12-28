@@ -81,7 +81,7 @@ To show only line 10B towards Olechów on the Retkinia platform, replace the exa
 | Option | Default | Description |
 | --- | --- | --- |
 | `stopId` | `"572"` | Public stop number, with or without leading zeros. |
-| `offlineFallback` | `false` | Cache the city timetable for this stop and use it during ITS outages. |
+| `offlineFallback` | `false` | Use `true` for the local timetable or `"realtime"` for verified GTFS estimates with a timetable backup. |
 | `lines` | `[]` | List of complete line identifiers as strings or integers. |
 | `directions` | `[]` | List of destination names as strings. |
 | `updateInterval` | `60000` | Refresh interval in milliseconds, an integer from 20000 to 60000. |
@@ -121,12 +121,22 @@ Set `offlineFallback: true` in the `config` of each board that should keep worki
 - ITS stays primary. If it fails or its response is over 90 seconds old, the module can show scheduled times for the next 12 hours. A valid empty ITS board or an empty filter result never triggers a switch. A successful refresh restores the live board.
 - Scheduled departures use Warsaw clock times and a notice in the existing message area. They contain no live delay, cancellation or vehicle equipment information. The same filters and row limit apply. Destination spelling can differ between the two sources.
 - The module reads service dates, holiday exceptions and night trips from the [City of Łódź GTFS schedule](https://otwarte.miasto.lodz.pl/transport_komunikacja/). For example, `25:10` belongs to the previous service day and normally appears as `01:10`. The last stop of a trip and stops where boarding is prohibited are excluded.
-- The first import requires a connection. One background worker processes the [archive](https://otwarte.miasto.lodz.pl/wp-content/uploads/2025/06/GTFS.zip) for all enabled stops together. Only the selected departures and calendar are kept. The helper uses `$XDG_CACHE_HOME/mmm-mpklodz/schedule-v1.json` or `~/.cache/mmm-mpklodz/schedule-v1.json`. The file survives a restart. Changing the selected stops requires a new import.
+- The first import requires a connection. One background worker processes the [archive](https://otwarte.miasto.lodz.pl/wp-content/uploads/2025/06/GTFS.zip) for all enabled stops together. The cache contains selected departures and the service calendar. Realtime mode also keeps the stop sequences and timing patterns for the relevant trips. The helper uses `$XDG_CACHE_HOME/mmm-mpklodz/schedule-v1.json` or `~/.cache/mmm-mpklodz/schedule-v1.json`. The file survives a restart. Changing the selected stops requires a new import.
 - The helper checks for updates at startup and on requests when six hours have elapsed. A failed update keeps the previous index and delays the next check for 15 minutes. Cached timetables can miss recent changes. If no applicable schedule is available, the usual error handling applies.
+
+### Optional GTFS Realtime estimates
+
+Use `offlineFallback: "realtime"` instead of `true` to try the city’s [GTFS Realtime feeds](https://otwarte.miasto.lodz.pl/transport_komunikacja/) during ITS outages. Restart MagicMirror² online after changing modes so the worker can update the index. The default `false` and the timetable-only setting `true` keep their existing behavior.
+
+- A fresh ITS board always wins, even if it is empty. The helper requests `trip_updates.bin` and `vehicle_positions.bin` only when ITS fails or returns stale data. Boards share the downloads for 15 seconds. Each request has a 3.5-second timeout.
+- During GTFS fallback, a countdown in minutes is an estimate. A clock time such as `17:12` is scheduled. The existing message area explains the difference. Normal ITS formatting returns automatically on recovery.
+- Estimates use the reported delay at the vehicle’s current stop. The delay may change before the vehicle reaches your stop. Departures from a terminus often have only a scheduled time.
+- The module checks the trip, route, vehicle, stop ID, sequence and service day. It rejects conflicting reports, data at least 90 seconds old, offsets over two hours and current-stop predictions more than 15 minutes from the vehicle report. Explicitly dated cancellations and skipped stops are omitted when they match the schedule.
+- If a feed fails, the module falls back to the local timetable. It retries the feeds after at least 30 seconds and respects longer `Retry-After` delays. Vehicle reports stay in memory. The helper does not save coordinates or vehicle histories.
 
 ## Translations
 
-English (`en`), Polish (`pl`), German (`de`) and Ukrainian (`uk`) are available for the column headings and scheduled service notice. The city supplies stop names, destinations and ITS messages in Polish.
+English (`en`), Polish (`pl`), German (`de`) and Ukrainian (`uk`) are available for the column headings and fallback notices. The city supplies stop names, destinations and ITS messages in Polish.
 
 ## Development
 
@@ -137,9 +147,13 @@ npm run check
 
 The check runs ESLint and the Node.js test suite. Tests use local XML and GTFS fixtures and require no live transport service. To report a problem, include the public stop number, the date and time in Łódź, your Node.js and MagicMirror² versions and the expected departure in a [GitHub issue](https://github.com/Xioner19/MMM-MPKLodz/issues).
 
+### Checking live feeds
+
+Run `npm run check:realtime` for a one-time network check of all three city feeds. It reports snapshot ages, entity counts and how many trip reports match vehicle reports before checking stops or service dates. This diagnostic allows 12 seconds per request. A successful response can contain zero alerts. The module uses ITS for service messages and only checks `alerts.bin` in this diagnostic.
+
 ### Checking large imports
 
-Run `npm run check:gtfs` to generate and import a temporary ZIP with 1.4 million stop times, or `npm run check:gtfs -- /path/to/GTFS.zip` to measure a local Łódź archive. Both commands select five public stops. They leave the live cache untouched. CI runs the synthetic case on Linux ARM64.
+Run `npm run check:gtfs` to generate and import a temporary ZIP with 1.4 million stop times, or `npm run check:gtfs -- /path/to/GTFS.zip` to measure a local Łódź archive. Both commands select five public stops. They leave the live cache untouched. Add `--realtime` to include the second streaming pass that builds the path index. CI runs `npm run check:gtfs -- --realtime` on Linux ARM64.
 
 The command reports parser time, index size and peak process RSS. Timing excludes fixture generation, downloads and MagicMirror². Peak RSS includes fixture generation when applicable. The 64 MiB limit applies to V8 old space only. ARM64 runner results cannot predict performance on a specific Raspberry Pi.
 

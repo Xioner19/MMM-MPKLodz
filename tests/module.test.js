@@ -278,3 +278,39 @@ test("a timetable cannot remain visible without its scheduled label", () => {
   assert.equal(a.tickerMessage, "");
   assert.equal(a.departures.length, 0);
 });
+
+test("realtime is only requested after live failure and expired predictions stop counting down", async () => {
+  const a = client("a", "572", { offlineFallback: "realtime" });
+  const result = board("stop");
+  result.scheduled = true;
+  result.departures[0].predictionExpiresAt = 110000;
+  const modes = [];
+  const backend = helper(async id => {
+    if (id === "572") throw new Error("offline");
+    return board("live");
+  });
+  backend.schedules = { refresh() {}, get(id, mode) { modes.push(mode); return result; } };
+  backend.sendSocketNotification = (name, data) => a.socketNotificationReceived(name, data);
+  await backend.socketNotificationReceived("GET_DEPARTURES", a.request);
+  assert.deepEqual(modes, ["realtime"]);
+  assert.equal(a.departures[0].time, "1 min");
+  assert.equal(a.tickerMessage, "GTFS_PREDICTIONS");
+  a.advance(10000);
+  assert.equal(a.tickerMessage, "SCHEDULE_ONLY");
+  assert.equal(a.departures.length, 1);
+  assert.equal(a.departures[0].time, "15:42");
+  a.config.stopId = "573";
+  a.fetchDepartures();
+  await backend.socketNotificationReceived("GET_DEPARTURES", a.request);
+  assert.equal(a.tickerMessage, "Alert");
+  assert.deepEqual(modes, ["realtime"]);
+});
+
+test("a filtered board with no matching predictions keeps the scheduled notice", () => {
+  const a = client("a", "572", { lines: ["52"], offlineFallback: "realtime" });
+  const data = board("stop");
+  data.departures[0].predictionExpiresAt = 110000;
+  a.socketNotificationReceived("DEPARTURES", { ...a.request, ...data, scheduled: true });
+  assert.equal(a.tickerMessage, "SCHEDULE_ONLY");
+  assert.equal(a.departures[0].time, "15:42");
+});
