@@ -36,9 +36,9 @@
     "yazl": "^3.3.1"
   },
   "scripts": {
-    "lint": "eslint . --max-warnings=0",
+    "lint": "eslint --max-warnings=0",
     "test": "node --test",
-    "check": "npm run lint && npm test",
+    "check": "node --run lint && node --run test",
     "check:realtime": "node scripts/check-realtime.js",
     "check:lifecycle": "node --expose-gc --max-old-space-size=96 scripts/check-lifecycle.js",
     "check:gtfs": "node --max-old-space-size=64 scripts/check-gtfs.js"

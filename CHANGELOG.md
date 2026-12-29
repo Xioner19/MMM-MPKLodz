@@ -6,7 +6,7 @@
 - Check expired service calendars at midnight, retain overnight departures when a new feed begins and avoid rewriting unchanged schedules.
 - Stop scanning rows once the display limit is reached and add a seven-day lifecycle simulation on ARM64.
 - Support `offlineFallback: "realtime"` to try matched Łódź trip and vehicle updates when ITS is unavailable. Keep scheduled times for trips without usable predictions.
-- Add a manual `npm run check:realtime` diagnostic and exercise the expanded timetable index on ARM64.
+- Add a manual `node --run check:realtime` diagnostic and exercise the expanded timetable index on ARM64.
 - Add per-board `offlineFallback` for scheduled Łódź departures when ITS fails. It defaults to off.
 - Import the city GTFS archive in a background worker, cache selected stops across restarts and apply service exceptions and night schedules.
 - Add a repeatable large-feed check on Linux ARM64.
