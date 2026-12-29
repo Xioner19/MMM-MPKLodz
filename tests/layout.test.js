@@ -10,6 +10,7 @@ const source = readFileSync(path.join(__dirname, "..", "MMM-MPKLodz.js"), "utf8"
 function createElement(tag) {
   return {
     tag, children: [], style: {},
+    get firstElementChild() { return this.children[0]; },
     append(...items) { this.children.push(...items); },
     set textContent(value) { this.children = [String(value)]; },
     get textContent() { return this.children.map(node => node.textContent ?? node).join(""); },
@@ -22,10 +23,11 @@ function createElement(tag) {
   };
 }
 
-function board(options = {}) {
+function board(options = {}, environment = {}) {
   let module;
   let now = 100000;
   vm.runInNewContext(source, {
+    ...environment,
     Module: { register: (_, definition) => { module = definition; } },
     Date: { now: () => now },
     document: { createElement }
@@ -110,4 +112,56 @@ test("both layouts respect hidden amenities, render plain text and clear expired
     instance.tick(91000);
     assert.equal(instance.getDom().find("tbody")[0].children.length, 0);
   }
+});
+
+test("fade is opt-in and follows visible row or group count after expiry", () => {
+  for (const layout of ["classic", "grouped"]) {
+    for (const options of [{}, { fade: false }, { fade: true, fadePoint: 1 }]) {
+      const rows = board({ layout, ...options }).getDom().find("tbody")[0].children;
+      assert.ok(rows.every(row => row.style.opacity === undefined));
+    }
+
+    const instance = board({ layout, fade: true, fadePoint: 0.25 });
+    for (const elapsed of [0, 1500]) {
+      instance.tick(elapsed);
+      const rows = instance.getDom().find("tbody")[0].children;
+      const opacity = rows.map(row => row.style.opacity ?? 1);
+      assert.equal(opacity[0], 1);
+      assert.equal(opacity[1], 1);
+      assert.ok(opacity.at(-1) > 0 && opacity.at(-1) < 0.5);
+      assert.ok(opacity.slice(2).every((value, i) => value < opacity[i + 1]));
+    }
+  }
+});
+
+test("scroll only overflowing messages and release the old observer when a notice clears", () => {
+  class ResizeObserver {
+    constructor(update) { this.update = update; this.targets = []; }
+    observe(target) { this.targets.push(target); }
+    disconnect() { this.targets = []; }
+  }
+  const instance = board({}, { ResizeObserver });
+  instance.tickerMessage = "ITS <b>test</b>";
+  const view = instance.getDom();
+  const viewport = view.find("message-viewport")[0];
+  const text = viewport.children[0];
+  const observer = instance.messageObserver;
+  assert.equal(text.textContent, "ITS <b>test</b>");
+  assert.deepEqual(observer.targets, [viewport, text]);
+  text.style.setProperty = (key, value) => { text.style[key] = value; };
+  text.classList = { toggle: (name, value) => { text.className = value ? name : ""; } };
+  text.offsetWidth = 540;
+  for (const width of [0, 540, 300, 600]) {
+    viewport.clientWidth = width;
+    observer.update();
+    assert.equal(text.className, width === 300 ? "scrolling" : "");
+    if (width === 300) assert.equal(text.style["--mpk-shift"], "-240px");
+  }
+  instance.tickerMessage = "";
+  assert.equal(instance.getDom().find("message").length, 0);
+  assert.equal(observer.targets.length, 0);
+  assert.equal(instance.messageObserver, null);
+  const wrapped = board({ scrollMessages: false }, { ResizeObserver }).getDom();
+  assert.equal(wrapped.find("message-viewport").length, 0);
+  assert.equal(wrapped.find("message")[0].textContent, "Alert");
 });

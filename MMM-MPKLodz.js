@@ -6,6 +6,7 @@ Module.register("MMM-MPKLodz", {
     directions: [],
     updateInterval: 60000,
     layout: "classic",
+    scrollMessages: true,
     fade: false,
     fadePoint: 0.25,
     maxEntries: 10,
@@ -64,6 +65,7 @@ Module.register("MMM-MPKLodz", {
   suspend() {
     clearInterval(this.timer);
     clearInterval(this.clockTimer);
+    this.messageObserver?.disconnect();
     this.requestId = null;
   },
 
@@ -75,6 +77,7 @@ Module.register("MMM-MPKLodz", {
       this.tickerMessage = "Error: updateInterval must be 20000–60000 ms";
       return;
     }
+    this.observeMessage();
     this.refreshTimes();
     this.fetchDepartures();
     this.timer = setInterval(() => this.fetchDepartures(), interval);
@@ -225,15 +228,43 @@ Module.register("MMM-MPKLodz", {
     table.append(this.tableBody);
     wrapper.append(table);
 
+    this.messageObserver?.disconnect();
+    this.messageObserver = null;
+    this.messageViewport = null;
     if (this.tickerMessage) {
       const message = this.makeElement("div", "message");
-      message.append(
-        this.makeElement("i", "fas fa-circle-info"),
-        this.makeElement("span", "", this.tickerMessage)
-      );
+      const text = this.makeElement("span", "", this.tickerMessage);
+      message.append(this.makeElement("i", "fas fa-circle-info"));
+      if (this.config.scrollMessages && typeof ResizeObserver !== "undefined") {
+        this.messageViewport = this.makeElement("span", "message-viewport");
+        this.messageViewport.append(text);
+        message.append(this.messageViewport);
+        this.observeMessage();
+      } else {
+        message.append(text);
+      }
       wrapper.append(message);
     }
     return wrapper;
+  },
+
+  observeMessage() {
+    const viewport = this.messageViewport;
+    if (!viewport) return;
+    const text = viewport.firstElementChild;
+    // Measure both after insertion. A font change can resize just the text.
+    this.messageObserver = new ResizeObserver(() => {
+      const width = viewport.clientWidth;
+      const overflow = text.offsetWidth - width;
+      const scroll = width > 0 && overflow > 0;
+      text.classList.toggle("scrolling", scroll);
+      if (scroll) {
+        text.style.setProperty("--mpk-shift", `-${overflow}px`);
+        text.style.setProperty("--mpk-duration", `${Math.max(8, overflow / 20)}s`);
+      }
+    });
+    this.messageObserver.observe(viewport);
+    this.messageObserver.observe(text);
   },
 
   groupDepartures() {

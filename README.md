@@ -8,7 +8,7 @@ This is an unofficial module. The City of Łódź provides the data. The module 
 | --- | --- |
 | ![Chronological departures at Piotrkowska Centrum](example.png) | ![The same departures grouped by line and destination](example-grouped.png) |
 
-Both screenshots show the same ten departures from ITS Łódź on 28 December 2026.
+Both screenshots show the same ten departures from ITS Łódź on 28 December 2026 with fading enabled. The stop name follows the side of the mirror. In a right-hand region such as `bottom_right` the name appears on the right and the public stop code on the left.
 
 ## Installation
 
@@ -44,7 +44,8 @@ Add this entry to the `modules` array in `config/config.js`.
   config: {
     stopId: "572",
     layout: "classic",
-    fade: false,
+    scrollMessages: true,
+    fade: true,
     fadePoint: 0.25,
     maxEntries: 10,
     redThreshold: 2,
@@ -57,10 +58,16 @@ Add this entry to the `modules` array in `config/config.js`.
 
 Each module instance has its own `layout` setting. Existing configurations use **A**. To switch to **B**, set `layout: "grouped"` in the module's `config` object and restart MagicMirror².
 
-- **A · `"classic"`** shows one departure per row in chronological order. The vehicle column disappears when there are no amenities. In narrow columns, icons move below the destination.
+- **A · `"classic"`** shows one departure per row in chronological order. The amenities column disappears when there are no amenities. In narrow columns, icons move below the destination.
 - **B · `"grouped"`** combines departures with the same line, destination and vehicle type. The earliest remaining departure determines each group's position. Each time keeps its own vehicle icons and red highlight.
 
 Both layouts filter departures first, then take the next `maxEntries` departures. Grouping happens last. For example, two line 8 trams to Cm. Zarzew and one line 19 tram use three departures and form two groups. A bus and a tram with the same line and destination remain separate.
+
+### Messages and fading
+
+The module scrolls a long ITS message in one line and keeps short messages still. The beginning and end pause briefly. Refreshing the departures leaves an unchanged message in place. Set `scrollMessages: false` to wrap the text across lines. The module also wraps messages when the browser requests reduced motion.
+
+The example above enables fading. With `fade: true`, `fadePoint: 0.25` and ten visible rows, the first three stay bright and the remaining seven gradually dim. In the grouped layout the effect applies to whole groups. Setting `fadePoint` alone has no effect when `fade` is off.
 
 ### Choosing a stop
 
@@ -100,6 +107,7 @@ To show only line 10B towards Olechów on the Retkinia platform, replace the exa
 | `directions` | `[]` | List of destination names as strings. |
 | `updateInterval` | `60000` | Refresh interval in milliseconds, an integer from 20000 to 60000. |
 | `layout` | `"classic"` | Choose `"classic"` for individual departures or `"grouped"` for groups by line, destination and vehicle type. |
+| `scrollMessages` | `true` | Scroll only messages wider than the board. Set to `false` to wrap long messages. |
 | `fade` | `false` | Set to `true` to dim later rows or groups. |
 | `fadePoint` | `0.25` | Fraction of the list before fading starts, from 0 to 1. |
 | `maxEntries` | `10` | Maximum number of upcoming departures to show. |

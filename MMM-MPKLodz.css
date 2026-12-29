@@ -25,6 +25,11 @@
   font-weight: 500;
 }
 
+.region.right .mpk-board .stop-name {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
 .mpk-board .stop-code {
   color: #aaa;
   font-size: 0.75em;
@@ -190,6 +195,29 @@
 
 .mpk-board .message i {
   margin-top: 0.2em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mpk-board .message-viewport {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .mpk-board .message-viewport > span {
+    display: block;
+    width: max-content;
+    white-space: nowrap;
+  }
+
+  .mpk-board .message-viewport > .scrolling {
+    animation: mpk-scroll var(--mpk-duration) linear infinite;
+  }
+}
+
+@keyframes mpk-scroll {
+  0%, 15% { transform: translateX(0); }
+  85%, 100% { transform: translateX(var(--mpk-shift)); }
 }
 
 /* Keep the time visible in narrow mirror columns. */
