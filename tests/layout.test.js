@@ -114,6 +114,29 @@ test("both layouts respect hidden amenities, render plain text and clear expired
   }
 });
 
+test("both layouts blink only imminent times by default, including clock times crossing the threshold", () => {
+  for (const layout of ["classic", "grouped"]) {
+    const instance = board({ layout });
+    const view = instance.getDom();
+    assert.ok(view.className.split(" ").includes("mpk-blink"));
+    assert.deepEqual(view.find("due").map(t => t.textContent), ["<1 min", "1 min"]);
+
+    instance.tick(65000); // The clock departure is exactly three minutes away.
+    assert.deepEqual(instance.getDom().find("due").map(t => t.textContent), ["<1 min"]);
+    instance.tick(1000);
+    assert.deepEqual(instance.getDom().find("due").map(t => t.textContent), ["22:11"]);
+  }
+});
+
+test("each board can keep steady red times or disable the entire highlight", () => {
+  for (const layout of ["classic", "grouped"]) {
+    const steady = board({ layout, blink: false, redThreshold: 0 }).getDom();
+    assert.ok(!steady.className.split(" ").includes("mpk-blink"));
+    assert.deepEqual(steady.find("due").map(t => t.textContent), ["<1 min"]);
+    assert.equal(board({ layout, redThreshold: -1 }).getDom().find("due").length, 0);
+  }
+});
+
 test("fade is opt-in and follows visible row or group count after expiry", () => {
   for (const layout of ["classic", "grouped"]) {
     for (const options of [{}, { fade: false }, { fade: true, fadePoint: 1 }]) {

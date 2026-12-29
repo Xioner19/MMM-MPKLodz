@@ -198,6 +198,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .mpk-board.mpk-blink .due {
+    animation: mpk-blink 1s steps(1, end) infinite;
+  }
+
   .mpk-board .message-viewport {
     flex: 1;
     min-width: 0;
@@ -213,6 +217,11 @@
   .mpk-board .message-viewport > .scrolling {
     animation: mpk-scroll var(--mpk-duration) linear infinite;
   }
+}
+
+@keyframes mpk-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
 }
 
 @keyframes mpk-scroll {

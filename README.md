@@ -49,6 +49,7 @@ Add this entry to the `modules` array in `config/config.js`.
     fadePoint: 0.25,
     maxEntries: 10,
     redThreshold: 2,
+    blink: true,
     showAmenities: true
   }
 },
@@ -66,6 +67,8 @@ Both layouts filter departures first, then take the next `maxEntries` departures
 ### Messages and fading
 
 The module scrolls a long ITS message in one line and keeps short messages still. The beginning and end pause briefly. Refreshing the departures leaves an unchanged message in place. Set `scrollMessages: false` to wrap the text across lines. The module also wraps messages when the browser requests reduced motion.
+
+In both layouts, imminent departure times blink red once per second. With `redThreshold: 2` this starts when fewer than three minutes remain, including for times shown as a clock. Set `blink: false` for steady red. The module also keeps the time steady when the browser requests reduced motion.
 
 The example above enables fading. With `fade: true`, `fadePoint: 0.25` and ten visible rows, the first three stay bright and the remaining seven gradually dim. In the grouped layout the effect applies to whole groups. Setting `fadePoint` alone has no effect when `fade` is off.
 
@@ -111,7 +114,8 @@ To show only line 10B towards Olechów on the Retkinia platform, replace the exa
 | `fade` | `false` | Set to `true` to dim later rows or groups. |
 | `fadePoint` | `0.25` | Fraction of the list before fading starts, from 0 to 1. |
 | `maxEntries` | `10` | Maximum number of upcoming departures to show. |
-| `redThreshold` | `2` | Highlight each departure in red when the remaining whole minutes are at or below this value. Set to `-1` to disable. |
+| `redThreshold` | `2` | Highlight each departure in red when the remaining whole minutes are at or below this value. Set to `-1` to disable both color and blinking. |
+| `blink` | `true` | Blink only the highlighted times. Set to `false` to keep them steadily red. |
 | `showAmenities` | `true` | Show vehicle features reported by ITS, such as low floors, air conditioning and bicycle transport. |
 
 ## Data and refresh behavior
