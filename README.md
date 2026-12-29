@@ -165,26 +165,28 @@ English (`en`), Polish (`pl`), German (`de`) and Ukrainian (`uk`) are available 
 
 ## Development
 
+For development, use the latest patch release of Node.js 22.x or 24.x. Pass script arguments after `--`.
+
 ```bash
 npm ci
-npm run check
+node --run check
 ```
 
 The check runs ESLint and the Node.js test suite. Tests use local XML and GTFS fixtures and require no live transport service. To report a problem, include the public stop number, the date and time in Łódź, your Node.js and MagicMirror² versions and the expected departure in a [GitHub issue](https://github.com/Xioner19/MMM-MPKLodz/issues).
 
 ### Simulating a week of operation
 
-Run `npm run check:lifecycle` to simulate two boards sharing a stop, refreshing every 20 seconds, losing ITS access periodically and resuming after suspension. Use `npm run check:lifecycle -- /path/to/GTFS.zip` to substitute a local Łódź timetable for the generated one. The simulation makes no network requests.
+Run `node --run check:lifecycle` to simulate two boards sharing a stop, refreshing every 20 seconds, losing ITS access periodically and resuming after suspension. Use `node --run check:lifecycle -- /path/to/GTFS.zip` to substitute a local Łódź timetable for the generated one. The simulation makes no network requests.
 
 The check tracks outstanding requests, timers, row limits and daily JavaScript heap use after garbage collection. It advances a simulated clock and skips DOM rendering. Use the results to check for growing memory use in module logic. Browser and MagicMirror² process memory require separate measurements.
 
 ### Checking live feeds
 
-Run `npm run check:realtime` for a one-time network check of all three city feeds. It reports snapshot ages, entity counts and how many trip reports match vehicle reports before checking stops or service dates. This diagnostic allows 12 seconds per request. A successful response can contain zero alerts. The module uses ITS for service messages and only checks `alerts.bin` in this diagnostic.
+Run `node --run check:realtime` for a one-time network check of all three city feeds. It reports snapshot ages, entity counts and how many trip reports match vehicle reports before checking stops or service dates. This diagnostic allows 12 seconds per request. A successful response can contain zero alerts. The module uses ITS for service messages and only checks `alerts.bin` in this diagnostic.
 
 ### Checking large imports
 
-Run `npm run check:gtfs` to generate and import a temporary ZIP with 1.4 million stop times, or `npm run check:gtfs -- /path/to/GTFS.zip` to measure a local Łódź archive. Both commands select five public stops. They leave the live cache untouched. Add `--realtime` to include the second streaming pass that builds the path index. CI runs `npm run check:gtfs -- --realtime` on Linux ARM64.
+Run `node --run check:gtfs` to generate and import a temporary ZIP with 1.4 million stop times, or `node --run check:gtfs -- /path/to/GTFS.zip` to measure a local Łódź archive. Both commands select five public stops. They leave the live cache untouched. Add `--realtime` to include the second streaming pass that builds the path index. CI runs `node --run check:gtfs -- --realtime` on Linux ARM64.
 
 The command reports parser time, index size and peak process RSS. Timing excludes fixture generation, downloads and MagicMirror². Peak RSS includes fixture generation when applicable. The 64 MiB limit applies to V8 old space only. ARM64 runner results cannot predict performance on a specific Raspberry Pi.
 
