@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Restore blinking for imminent departure times in both layouts. Use steady red with `blink: false` or reduced motion enabled.
 - Scroll long notices by default, keep short messages still and support `scrollMessages: false` for line wrapping.
 - Align stop names with the left or right mirror region. Restore the localized Amenities heading and document how to turn on fading for both layouts.
 - Restore still-future timetable entries in time order when a GTFS prediction expires and reject stale or future-dated ITS boards.
@@ -13,7 +14,7 @@
 - Import the city GTFS archive in a background worker, cache selected stops across restarts and apply service exceptions and night schedules.
 - Add a repeatable large-feed check on Linux ARM64.
 - Refresh the classic board and add `layout: "grouped"` to show multiple departure times by line, destination and vehicle type.
-- Display the public stop code opposite the stop name and keep imminent departures steadily red. Fading now defaults to off. Explicit `fade` and `redThreshold` settings still apply.
+- Display the public stop code opposite the stop name. Fading now defaults to off. Explicit `fade` and `redThreshold` settings still apply.
 - Support independent `lines`, `directions` and `updateInterval` options on each board. Existing configurations still show all lines and poll once per minute.
 - Cache shared stop responses for up to 10 seconds, retry transient failures once and respect ITS throttling.
 - Keep the message in place across refreshes when its text and stop name are unchanged.

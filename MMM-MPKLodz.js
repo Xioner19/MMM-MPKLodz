@@ -11,6 +11,7 @@ Module.register("MMM-MPKLodz", {
     fadePoint: 0.25,
     maxEntries: 10,
     redThreshold: 2,
+    blink: true,
     showAmenities: true
   },
 
@@ -200,7 +201,7 @@ Module.register("MMM-MPKLodz", {
 
   getDom() {
     const grouped = this.config.layout === "grouped";
-    const wrapper = this.makeElement("div", "mpk-board");
+    const wrapper = this.makeElement("div", this.config.blink ? "mpk-board mpk-blink" : "mpk-board");
     const title = this.makeElement("div", "stop-name");
     title.append(this.makeElement("span", "", this.stopName || "—"));
     if (this.stopName) {
