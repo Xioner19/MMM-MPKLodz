@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `config.schema.json` with defaults, allowed values and help text for module configuration editors.
 - Restore blinking for imminent departure times in both layouts. Use steady red with `blink: false` or reduced motion enabled.
 - Scroll long notices by default, keep short messages still and support `scrollMessages: false` for line wrapping.
 - Align stop names with the left or right mirror region. Restore the localized Amenities heading and document how to turn on fading for both layouts.

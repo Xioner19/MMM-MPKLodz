@@ -102,6 +102,8 @@ To show only line 10B towards Olechów on the Retkinia platform, replace the exa
 
 ### Options
 
+The [configuration schema](config.schema.json) describes the inner `config` object for one board. Editors such as MMM-Remote-Control and MMM-ConfigEditor can use it for help text, defaults and dropdowns. Keep `module` and `position` outside `config`. All settings are optional.
+
 | Option | Default | Description |
 | --- | --- | --- |
 | `stopId` | `"572"` | Public stop number, with or without leading zeros. |
@@ -113,7 +115,7 @@ To show only line 10B towards Olechów on the Retkinia platform, replace the exa
 | `scrollMessages` | `true` | Scroll only messages wider than the board. Set to `false` to wrap long messages. |
 | `fade` | `false` | Set to `true` to dim later rows or groups. |
 | `fadePoint` | `0.25` | Fraction of the list before fading starts, from 0 to 1. |
-| `maxEntries` | `10` | Maximum number of upcoming departures to show. |
+| `maxEntries` | `10` | Maximum number of upcoming departures to show, a positive integer. |
 | `redThreshold` | `2` | Highlight each departure in red when the remaining whole minutes are at or below this value. Set to `-1` to disable both color and blinking. |
 | `blink` | `true` | Blink only the highlighted times. Set to `false` to keep them steadily red. |
 | `showAmenities` | `true` | Show vehicle features reported by ITS, such as low floors, air conditioning and bicycle transport. |

@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MMM-MPKLodz",
+  "description": "Settings for one Łódź departure board.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "stopId": {
+      "type": ["string", "number"],
+      "pattern": "^(?!0+$)[0-9]{1,4}$",
+      "minimum": 1,
+      "maximum": 9999,
+      "multipleOf": 1,
+      "default": "572",
+      "description": "Use the public ITS stop number printed on the platform. For example, 572 and \"0572\" select the same stop."
+    },
+    "offlineFallback": {
+      "type": ["boolean", "string"],
+      "enum": [false, true, "realtime"],
+      "default": false,
+      "description": "When ITS fails, false keeps the last board briefly, true uses the cached timetable and \"realtime\" tries GTFS predictions before the timetable. Restart online to prepare the timetable."
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": ["string", "number"],
+        "multipleOf": 1,
+        "pattern": "^.*\\S.*$"
+      },
+      "default": [],
+      "description": "Enter complete line identifiers such as \"10B\" or 12. Leave the list empty to show all lines."
+    },
+    "directions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^.*\\S.*$"
+      },
+      "default": [],
+      "description": "Enter full ITS destinations such as Olechów. Matching ignores case, extra spaces and Polish accents. Leave empty for all directions."
+    },
+    "updateInterval": {
+      "type": "integer",
+      "minimum": 20000,
+      "maximum": 60000,
+      "default": 60000,
+      "description": "Time between requests in milliseconds, from 20000 to 60000. The countdown updates locally every second."
+    },
+    "layout": {
+      "type": "string",
+      "enum": ["classic", "grouped"],
+      "default": "classic",
+      "description": "Choose classic for one row per departure or grouped to combine times by line, destination and vehicle type."
+    },
+    "scrollMessages": {
+      "type": "boolean",
+      "default": true,
+      "description": "Scroll notices that exceed the board width. Turn off to wrap long messages onto several lines."
+    },
+    "fade": {
+      "type": "boolean",
+      "default": false,
+      "description": "Gradually dim later rows or groups."
+    },
+    "fadePoint": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.25,
+      "description": "Fraction of the list that stays bright when fading is enabled. Use 0.25 for the first quarter or 1 to keep every row bright."
+    },
+    "maxEntries": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 10,
+      "description": "Maximum number of departures to show after filtering and before grouping."
+    },
+    "redThreshold": {
+      "type": "integer",
+      "minimum": -1,
+      "default": 2,
+      "description": "Highlight times in red when the remaining whole minutes are at or below this value. Use -1 to disable both highlighting and blinking."
+    },
+    "blink": {
+      "type": "boolean",
+      "default": true,
+      "description": "Blink red departure times once per second. Turn off for steady red. Reduced motion also keeps times steady."
+    },
+    "showAmenities": {
+      "type": "boolean",
+      "default": true,
+      "description": "Show amenities reported by ITS for each vehicle, such as air conditioning and bicycle transport."
+    }
+  }
+}
